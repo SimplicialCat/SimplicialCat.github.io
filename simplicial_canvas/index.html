@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simplicial Canvas</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-new" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8zM14 3v5h5M12 11v6M9 14h6"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-7h8v7"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M5 12h9a5 5 0 0 1 5 5"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M19 12h-9a5 5 0 0 0-5 5"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+    <symbol id="i-reset-view" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="i-center-origin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+    <symbol id="i-origin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-select" viewBox="0 0 24 24"><path d="m5 3 13 9-6 1-3 6z"/></symbol>
+    <symbol id="i-point" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/></symbol>
+    <symbol id="i-curve" viewBox="0 0 24 24"><path d="M4 18C4 4 20 20 20 6"/><circle cx="4" cy="18" r="1.5"/><circle cx="20" cy="6" r="1.5"/></symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+    <symbol id="i-polygon" viewBox="0 0 24 24"><path d="m12 3 8 6-3 10H7L4 9z"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 5V3h14v2M12 3v18M8 21h8"/></symbol>
+    <symbol id="i-scaffold" viewBox="0 0 24 24"><path d="M12 14V3M12 14h10M12 14 3 21"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-top" viewBox="0 0 24 24"><path d="M5 5h14M12 9v11M8 13l4-4 4 4"/></symbol>
+    <symbol id="i-bottom" viewBox="0 0 24 24"><path d="M5 19h14M12 4v11M8 11l4 4 4-4"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="m8.5 8.5 11 8.5M8.5 15.5 19.5 7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="bar-group">
+        <button id="new-project" class="icon-button" title="新建" aria-label="新建"><svg><use href="#i-new"/></svg></button>
+        <button id="open-project" class="icon-button" title="打开" aria-label="打开"><svg><use href="#i-open"/></svg></button>
+        <button id="save-project" class="icon-button" title="保存" aria-label="保存"><svg><use href="#i-save"/></svg></button>
+      </div>
+      <nav id="canvas-tabs" class="canvas-tabs" aria-label="画布"></nav>
+      <div class="canvas-create">
+        <button id="add-canvas" class="icon-button" title="画布" aria-label="新建画布"><svg><use href="#i-plus"/></svg></button>
+        <div id="canvas-dimensions" class="canvas-dimensions" hidden>
+          <button type="button" class="tab" data-dimension="2d">二维</button>
+          <button type="button" class="tab" data-dimension="3d">三维</button>
+        </div>
+      </div>
+      <div class="bar-group bar-end">
+        <button id="undo" class="icon-button" title="撤销" aria-label="撤销"><svg><use href="#i-undo"/></svg></button>
+        <button id="redo" class="icon-button" title="重做" aria-label="重做"><svg><use href="#i-redo"/></svg></button>
+        <button id="pick-center" class="icon-button" title="中心" aria-label="选择视野中心点"><svg><use href="#i-center-origin"/></svg></button>
+        <button id="center-origin" class="icon-button" title="原点" aria-label="原点" hidden><svg><use href="#i-origin"/></svg></button>
+        <button id="reset-view" class="icon-button" title="复位" aria-label="复位"><svg><use href="#i-reset-view"/></svg></button>
+        <button id="export-svg" class="text-button" title="导出"><svg><use href="#i-export"/></svg><span>导出</span></button>
+      </div>
+    </header>
+
+    <div class="workbench">
+      <aside class="toolbar" aria-label="工具">
+        <button class="tool active" data-tool="select" title="选择" aria-label="选择"><svg><use href="#i-select"/></svg></button>
+        <button class="tool" data-tool="point" title="点" aria-label="点"><svg><use href="#i-point"/></svg></button>
+        <button class="tool" data-tool="line" title="直线" aria-label="直线"><svg><use href="#i-line"/></svg></button>
+        <button class="tool" data-tool="curve" title="曲线" aria-label="曲线"><svg><use href="#i-curve"/></svg></button>
+        <button class="tool" data-tool="circle" title="圆" aria-label="圆"><svg><use href="#i-circle"/></svg></button>
+        <button class="tool" data-tool="polygon" title="多边形" aria-label="多边形"><svg><use href="#i-polygon"/></svg></button>
+        <button class="tool" data-tool="text" title="文本" aria-label="文本"><svg><use href="#i-text"/></svg></button>
+        <button class="tool" data-tool="scaffold" title="脚手架" aria-label="脚手架" hidden><svg><use href="#i-scaffold"/></svg></button>
+      </aside>
+
+      <main id="stage" class="stage">
+        <svg id="canvas" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="画布">
+          <defs id="editor-defs"></defs>
+          <g id="helpers-layer" pointer-events="none"></g>
+          <g id="scene"></g>
+          <g id="draft-layer"></g>
+          <g id="selection-layer" pointer-events="none"></g>
+          <rect id="marquee" class="marquee" x="0" y="0" width="0" height="0" visibility="hidden"></rect>
+        </svg>
+        <textarea id="text-editor" class="text-editor" aria-label="文本" spellcheck="false" wrap="off" hidden></textarea>
+        <button id="zoom-reset" class="zoom-reset" type="button" title="缩放" aria-label="重置缩放">100%</button>
+      </main>
+
+      <aside id="properties" class="properties" aria-label="属性"></aside>
+    </div>
+  </div>
+
+  <input id="file-input" type="file" accept=".sc,application/json" hidden>
+  <script src="./src/mathjax-config.js"></script>
+  <script src="./vendor/mathjax/tex-svg-full.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
