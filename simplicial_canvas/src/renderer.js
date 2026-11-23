@@ -12,9 +12,9 @@ export function svgElement(tag, attributes = {}) {
   return element;
 }
 
-function marker(defs, sceneId, position, type, style) {
+function marker(defs, sceneId, position, type, style, markerPrefix = '') {
   if (!type || type === 'none') return null;
-  const markerId = `arrow-${sceneId}-${position}`;
+  const markerId = `arrow-${markerPrefix}${sceneId}-${position}`;
   const size = Math.max(8, style.strokeWidth * 4);
   const element = svgElement('marker', {
     id: markerId, markerWidth: size, markerHeight: size,
@@ -56,7 +56,7 @@ function styleNode(element, node) {
   const filled = node.kind === 'circle' || node.closed || text || solidArrow;
   element.setAttribute('fill', filled ? (text || solidArrow ? style.stroke : style.fill) : 'none');
   element.setAttribute('fill-opacity', filled ? (text || solidArrow ? style.strokeOpacity : style.fillOpacity) : 0);
-  element.setAttribute('stroke', text ? 'none' : style.stroke);
+  element.setAttribute('stroke', text || node.fillOnly ? 'none' : style.stroke);
   element.setAttribute('stroke-opacity', style.strokeOpacity);
   element.setAttribute('stroke-width', text || node.fillOnly ? 0 : style.strokeWidth);
   if (node.fillOnly) element.setAttribute('stroke-opacity', 0);
@@ -65,7 +65,47 @@ function styleNode(element, node) {
   if (!text && style.dash?.length) element.setAttribute('stroke-dasharray', style.dash.join(' '));
 }
 
-function appendNode(group, node, defs, sceneId) {
+function appendPortal(group, node, defs, sceneId, context) {
+  const element = svgElement('g', { class: 'portal' });
+  const nested = svgElement('svg', {
+    class: 'portal-view', x: number(node.x), y: number(node.y),
+    width: number(node.width), height: number(node.height),
+    viewBox: `0 0 ${number(node.viewWidth)} ${number(node.viewHeight)}`,
+    overflow: 'hidden', 'pointer-events': 'none', 'data-target-canvas': node.targetCanvasId,
+  });
+  const target = context.project?.canvases?.find((canvas) => canvas.id === node.targetCanvasId);
+  if (target && !context.portalStack.includes(target.id)) {
+    const nestedDefs = svgElement('defs');
+    const content = svgElement('g', { class: 'portal-scene' });
+    const renderTarget = target.dimension === '3d' && node.targetCamera
+      ? { ...target, camera: node.targetCamera }
+      : target;
+    nested.append(nestedDefs, content);
+    renderSceneGroup(content, nestedDefs, renderTarget, {
+      width: node.viewWidth, height: node.viewHeight, view: node.targetView,
+    }, {
+      ...context,
+      portalStack: [...context.portalStack, target.id],
+      markerPrefix: `${context.markerPrefix}portal-${sceneId}-`,
+    });
+  }
+  const frame = svgElement('rect', {
+    class: 'portal-frame', x: number(node.x), y: number(node.y),
+    width: number(node.width), height: number(node.height),
+    fill: '#ffffff', 'fill-opacity': 0, 'pointer-events': 'all',
+    stroke: node.style.stroke, 'stroke-opacity': node.style.strokeOpacity,
+    'stroke-width': node.style.strokeWidth, 'stroke-linejoin': 'round',
+  });
+  if (node.style.dash?.length) frame.setAttribute('stroke-dasharray', node.style.dash.join(' '));
+  element.append(nested, frame);
+  group.append(element);
+}
+
+function appendNode(group, node, defs, sceneId, context) {
+  if (node.kind === 'portal') {
+    appendPortal(group, node, defs, sceneId, context);
+    return;
+  }
   let element;
   if (node.kind === 'text-box') {
     if (node.shape === 'ellipse') {
@@ -84,8 +124,8 @@ function appendNode(group, node, defs, sceneId) {
   } else if (node.kind === 'path') {
     const d = `${node.d}${node.closed ? ' Z' : ''}`.replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi, (value) => String(number(value)));
     element = svgElement('path', { d });
-    const start = marker(defs, sceneId, 'start', node.arrowStart, node.style);
-    const end = marker(defs, sceneId, 'end', node.arrowEnd, node.style);
+    const start = marker(defs, sceneId, 'start', node.arrowStart, node.style, context.markerPrefix);
+    const end = marker(defs, sceneId, 'end', node.arrowEnd, node.style, context.markerPrefix);
     if (start) element.setAttribute('marker-start', start);
     if (end) element.setAttribute('marker-end', end);
   } else if (node.kind === 'text') {
@@ -130,19 +170,22 @@ function appendNode(group, node, defs, sceneId) {
   group.append(element);
 }
 
-export function renderSceneGroup(group, defs, canvas, viewport) {
+export function renderSceneGroup(group, defs, canvas, viewport, options = {}) {
   group.replaceChildren();
   defs.replaceChildren();
+  const context = {
+    project: null, portalStack: [canvas.id], markerPrefix: '', ...options,
+  };
   const scenes = sceneForCanvas(canvas, viewport);
   for (const scene of scenes) {
     if (!scene.visible) continue;
     const groupElement = svgElement('g', { 'data-id': scene.id, 'data-type': scene.type });
-    for (const node of scene.nodes) appendNode(groupElement, node, defs, scene.id);
+    for (const node of scene.nodes) appendNode(groupElement, node, defs, scene.id, context);
     group.append(groupElement);
   }
 }
 
-export function serializeCanvasSvg(canvas, viewport) {
+export function serializeCanvasSvg(canvas, viewport, project = null) {
   const svg = svgElement('svg', {
     xmlns: NS, width: viewport.width, height: viewport.height,
     viewBox: `0 0 ${viewport.width} ${viewport.height}`,
@@ -152,7 +195,7 @@ export function serializeCanvasSvg(canvas, viewport) {
   const group = svgElement('g');
   svg.append(defs, group);
   document.body.append(svg);
-  renderSceneGroup(group, defs, canvas, viewport);
+  renderSceneGroup(group, defs, canvas, viewport, { project, markerPrefix: 'export-' });
 
   let bounds;
   try {

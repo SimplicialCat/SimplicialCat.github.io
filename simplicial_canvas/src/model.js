@@ -25,7 +25,7 @@ export function clampLabelOffset(canvas, offset = DEFAULT_LABEL_OFFSET) {
 export const id = () => crypto.randomUUID();
 export const clone = (value) => structuredClone(value);
 
-export const OBJECT_TYPES = ['point', 'line', 'curve', 'circle', 'polygon', 'text'];
+export const OBJECT_TYPES = ['point', 'line', 'curve', 'circle', 'polygon', 'region', 'text', 'portal'];
 
 export function textBoxGridSize(canvas) {
   if (canvas.dimension === '3d') {
@@ -33,7 +33,7 @@ export function textBoxGridSize(canvas) {
     const scale = Number(canvas.camera?.scale) || 1;
     return Math.max(0.01, scaffoldStep * scale);
   }
-  return 20;
+  return 50;
 }
 
 export function snapTextBoxSize(canvas, value, fallback = 160) {
@@ -49,10 +49,10 @@ export function snapTextBoxSize(canvas, value, fallback = 160) {
 export function defaultStyle(type) {
   return {
     stroke: '#1f2937',
-    fill: type === 'polygon' ? '#2563eb' : type === 'text' ? '#ffffff' : '#1f2937',
+    fill: ['polygon', 'region'].includes(type) ? '#2563eb' : type === 'text' ? '#ffffff' : '#1f2937',
     strokeWidth: 2,
     strokeOpacity: 1,
-    fillOpacity: type === 'polygon' ? 0.18 : type === 'point' || type === 'text' ? 1 : 0,
+    fillOpacity: ['polygon', 'region'].includes(type) ? 0.18 : type === 'point' || type === 'text' ? 1 : 0,
     dash: [],
     arrowStart: 'none',
     arrowEnd: 'none',
@@ -67,6 +67,7 @@ const rememberedProperties = (type) => ({
   ...(type === 'text' ? {
     fontSize: 20, align: 'middle', boxWidth: 160, boxHeight: 60, boxShape: 'none', background: true,
   } : {}),
+  ...(type === 'portal' ? { width: 300, height: 200 } : {}),
 });
 
 export function createObjectDefaults() {
@@ -125,9 +126,14 @@ export function createObject(type, values = {}) {
   }
   if (type === 'circle') return { cx: 0, cy: 0, cz: 0, r: 50, nx: 0, ny: 0, nz: 1, ...base };
   if (type === 'polygon') return { points: [], ...base };
+  if (type === 'region') return { segments: [], ...base };
   if (type === 'text') return {
     x: 0, y: 0, z: 0, text: '', fontSize: 20, align: 'middle',
     boxWidth: 160, boxHeight: 60, boxShape: 'none', background: true, ...base,
+  };
+  if (type === 'portal') return {
+    x: 0, y: 0, z: 0, width: 300, height: 200,
+    targetCanvasId: '', targetView: { x: 0, y: 0, zoom: 1 }, targetCamera: null, ...base,
   };
   throw new Error(`未知对象: ${type}`);
 }
@@ -289,10 +295,15 @@ function validateObjectDefaults(defaults, path) {
       if (saved.boxShape !== undefined) requireChoice(saved.boxShape, `${typePath}.boxShape`, ['none', 'rect', 'ellipse']);
       if (saved.background !== undefined) requireBoolean(saved.background, `${typePath}.background`);
     }
+    if (type === 'portal') {
+      for (const key of ['width', 'height']) {
+        if (saved[key] !== undefined) requirePositive(saved[key], `${typePath}.${key}`);
+      }
+    }
   }
 }
 
-function validateProjectObject(object, path, dimension) {
+function validateProjectObject(object, path, dimension, canvasId) {
   requireRecord(object, path);
   requireString(object.id, `${path}.id`, false);
   requireChoice(object.type, `${path}.type`, OBJECT_TYPES);
@@ -338,6 +349,20 @@ function validateProjectObject(object, path, dimension) {
   } else if (object.type === 'polygon') {
     if (!Array.isArray(object.points) || object.points.length < 3) projectFieldError(`${path}.points`, '必须至少包含三个顶点');
     object.points.forEach((point, index) => validateGeometryPoint(point, `${path}.points[${index}]`));
+  } else if (object.type === 'region') {
+    if (!Array.isArray(object.segments) || !object.segments.length) {
+      projectFieldError(`${path}.segments`, '必须至少包含一个边界段');
+    }
+    object.segments.forEach((segment, index) => {
+      const segmentPath = `${path}.segments[${index}]`;
+      requireRecord(segment, segmentPath);
+      requireChoice(segment.kind, `${segmentPath}.kind`, ['line', 'curve']);
+      validateGeometryPoint(segment.a, `${segmentPath}.a`, segment.kind === 'curve');
+      validateGeometryPoint(segment.b, `${segmentPath}.b`, segment.kind === 'curve');
+      const next = object.segments[(index + 1) % object.segments.length];
+      const distance = Math.hypot(...['x', 'y', 'z'].map((axis) => (segment.b[axis] || 0) - (next.a?.[axis] || 0)));
+      if (distance > 1e-7) projectFieldError(`${segmentPath}.b`, '必须与下一段起点相接并形成闭环');
+    });
   } else if (object.type === 'text') {
     validateGeometryPoint(object, path);
     requireString(object.text, `${path}.text`);
@@ -347,6 +372,19 @@ function validateProjectObject(object, path, dimension) {
     }
     if (object.boxShape !== undefined) requireChoice(object.boxShape, `${path}.boxShape`, ['none', 'rect', 'ellipse']);
     if (object.background !== undefined) requireBoolean(object.background, `${path}.background`);
+  } else if (object.type === 'portal') {
+    if (dimension !== '2d') projectFieldError(path, '传送门只能位于二维画布');
+    validateGeometryPoint(object, path);
+    requirePositive(object.width, `${path}.width`);
+    requirePositive(object.height, `${path}.height`);
+    requireString(object.targetCanvasId, `${path}.targetCanvasId`, false);
+    if (object.targetCanvasId === canvasId) projectFieldError(`${path}.targetCanvasId`, '不能引用当前画布');
+    requireRecord(object.targetView, `${path}.targetView`);
+    for (const axis of ['x', 'y']) requireNumber(object.targetView[axis], `${path}.targetView.${axis}`);
+    requirePositive(object.targetView.zoom, `${path}.targetView.zoom`);
+    if (object.targetCamera !== undefined && object.targetCamera !== null) {
+      validateCamera(object.targetCamera, `${path}.targetCamera`);
+    }
   }
 }
 
@@ -391,7 +429,7 @@ function validateProject(project) {
     const objectIds = new Set();
     canvas.objects.forEach((object, objectIndex) => {
       const objectPath = `${path}.objects[${objectIndex}]`;
-      validateProjectObject(object, objectPath, canvas.dimension);
+      validateProjectObject(object, objectPath, canvas.dimension, canvas.id);
       if (objectIds.has(object.id)) projectFieldError(`${objectPath}.id`, '不能与同一画布中的其他对象重复');
       objectIds.add(object.id);
     });
@@ -456,7 +494,7 @@ export function parseProject(text) {
     delete canvas.background;
     delete canvas.transparent;
     for (const object of canvas.objects) {
-      if (!object.id || !['point', 'line', 'curve', 'circle', 'polygon', 'text'].includes(object.type)) {
+      if (!object.id || !OBJECT_TYPES.includes(object.type)) {
         throw new Error('项目对象无效');
       }
       if (object.style) {
@@ -487,6 +525,27 @@ export function parseProject(text) {
       }
     }
   }
+  const canvasesById = new Map(project.canvases.map((canvas) => [canvas.id, canvas]));
+  for (const canvas of project.canvases) {
+    for (const object of canvas.objects) {
+      if (object.type !== 'portal') continue;
+      const target = canvasesById.get(object.targetCanvasId);
+      if (target?.dimension === '3d') {
+        object.targetCamera = clone(object.targetCamera || target.camera);
+      } else if (target?.dimension === '2d') {
+        object.targetCamera = null;
+      } else {
+        object.targetCamera = object.targetCamera || null;
+      }
+      if (object.targetCamera) {
+        object.targetCamera.center = {
+          x: Number(object.targetCamera.center?.x) || 0,
+          y: Number(object.targetCamera.center?.y) || 0,
+          z: Number(object.targetCamera.center?.z) || 0,
+        };
+      }
+    }
+  }
   if (!project.canvases.some((canvas) => canvas.id === project.activeCanvasId)) {
     project.activeCanvasId = project.canvases[0].id;
   }
@@ -500,7 +559,7 @@ export function duplicateObject(object, offset = 12) {
 }
 
 export function moveObject(object, dx, dy, dz = 0) {
-  if (['point', 'text'].includes(object.type)) {
+  if (['point', 'text', 'portal'].includes(object.type)) {
     object.x += dx; object.y += dy; object.z = (object.z || 0) + dz;
   } else if (object.type === 'line') {
     object.x1 += dx; object.y1 += dy; object.z1 = (object.z1 || 0) + dz;
@@ -515,8 +574,59 @@ export function moveObject(object, dx, dy, dz = 0) {
     for (const point of object.points) {
       point.x += dx; point.y += dy; point.z = (point.z || 0) + dz;
     }
+  } else if (object.type === 'region') {
+    for (const segment of object.segments) {
+      for (const point of [segment.a, segment.b]) {
+        point.x += dx; point.y += dy; point.z = (point.z || 0) + dz;
+      }
+    }
   }
   return object;
+}
+
+function gridPoints2D(object) {
+  if (['point', 'text', 'portal'].includes(object.type)) return [object];
+  if (object.type === 'line') return [
+    { x: object.x1, y: object.y1 }, { x: object.x2, y: object.y2 },
+  ];
+  if (object.type === 'curve') return object.anchors;
+  if (object.type === 'polygon') return object.points;
+  if (object.type === 'region') return object.segments.flatMap((segment) => [segment.a, segment.b]);
+  if (object.type === 'circle') {
+    const { cx: x, cy: y, r } = object;
+    return [
+      { x, y }, { x: x + r, y }, { x: x - r, y },
+      { x, y: y + r }, { x, y: y - r },
+    ];
+  }
+  return [];
+}
+
+export function snapObjectsMove2D(objects, delta, step = GRID_STEP_2D) {
+  if (!Number.isFinite(step) || step <= 0) return null;
+  let nearest = null;
+  for (const object of objects) {
+    for (const point of gridPoints2D(object)) {
+      const candidate = { x: point.x + delta.x, y: point.y + delta.y };
+      const target = {
+        x: Math.round(candidate.x / step) * step,
+        y: Math.round(candidate.y / step) * step,
+        z: 0,
+      };
+      const correction = { x: target.x - candidate.x, y: target.y - candidate.y };
+      const distance = Math.hypot(correction.x, correction.y);
+      if (!nearest || distance < nearest.distance) nearest = { target, correction, distance };
+    }
+  }
+  if (!nearest) return null;
+  return {
+    point: nearest.target,
+    delta: {
+      x: delta.x + nearest.correction.x,
+      y: delta.y + nearest.correction.y,
+      z: delta.z || 0,
+    },
+  };
 }
 
 function cubicValue(values, t) {
@@ -575,7 +685,13 @@ export function objectsBounds(objects, dimension = '3d') {
     }
   };
   for (const object of objects) {
-    if (['point', 'text'].includes(object.type)) include(object);
+    if (object.type === 'portal') {
+      for (const x of [object.x - object.width / 2, object.x + object.width / 2]) {
+        for (const y of [object.y - object.height / 2, object.y + object.height / 2]) {
+          include({ x, y, z: object.z });
+        }
+      }
+    } else if (['point', 'text', 'portal'].includes(object.type)) include(object);
     else if (object.type === 'line') {
       include({ x: object.x1, y: object.y1, z: object.z1 });
       include({ x: object.x2, y: object.y2, z: object.z2 });
@@ -592,6 +708,12 @@ export function objectsBounds(objects, dimension = '3d') {
         max[axis] = Math.max(max[axis], center[axis] + extent);
       }
     } else if (object.type === 'polygon') object.points.forEach(include);
+    else if (object.type === 'region') {
+      for (const segment of object.segments) {
+        if (segment.kind === 'curve') includeCurve({ anchors: [segment.a, segment.b] });
+        else { include(segment.a); include(segment.b); }
+      }
+    }
   }
   if (axes.some((axis) => !Number.isFinite(min[axis]) || !Number.isFinite(max[axis]))) return null;
   return { min, max };
@@ -624,7 +746,7 @@ function rotateAround(point, center, dimension, axis) {
 }
 
 function transformObject(object, center, dimension, transformVector, transformAround) {
-  if (['point', 'text'].includes(object.type)) {
+  if (['point', 'text', 'portal'].includes(object.type)) {
     Object.assign(object, transformAround(object, center, dimension));
   } else if (object.type === 'line') {
     for (const endpoint of [1, 2]) {
@@ -651,6 +773,16 @@ function transformObject(object, center, dimension, transformVector, transformAr
     }
   } else if (object.type === 'polygon') {
     for (const point of object.points) Object.assign(point, transformAround(point, center, dimension));
+  } else if (object.type === 'region') {
+    for (const segment of object.segments) {
+      for (const point of [segment.a, segment.b]) {
+        Object.assign(point, transformAround(point, center, dimension));
+        if (segment.kind === 'curve') {
+          const tangent = transformVector({ x: point.tx, y: point.ty, z: point.tz || 0 }, dimension);
+          Object.assign(point, { tx: tangent.x, ty: tangent.y, tz: tangent.z });
+        }
+      }
+    }
   }
 }
 
@@ -663,6 +795,9 @@ export function rotateObjects(objects, dimension, axis = 'z') {
       (vector) => rotateVector(vector, dimension, axis),
       (point) => rotateAround(point, center, dimension, axis),
     );
+    if (object.type === 'portal' && dimension === '2d') {
+      [object.width, object.height] = [object.height, object.width];
+    }
   }
   return center;
 }
@@ -708,7 +843,7 @@ export function hasGridAlignedGeometry(objects, step = GRID_STEP_2D) {
   if (!Number.isFinite(step) || step <= 0) return false;
   const points = [];
   for (const object of objects) {
-    if (['point', 'text'].includes(object.type)) points.push(object);
+    if (['point', 'text', 'portal'].includes(object.type)) points.push(object);
     else if (object.type === 'line') {
       points.push(
         { x: object.x1, y: object.y1 },
@@ -726,6 +861,20 @@ export function hasGridAlignedGeometry(objects, step = GRID_STEP_2D) {
       }
     } else if (object.type === 'circle') points.push({ x: object.cx, y: object.cy });
     else if (object.type === 'polygon') points.push(...object.points);
+    else if (object.type === 'region') {
+      for (const segment of object.segments) {
+        points.push(segment.a, segment.b);
+        if (segment.kind !== 'curve') continue;
+        for (const anchor of [segment.a, segment.b]) {
+          for (const direction of [-1, 1]) {
+            points.push({
+              x: anchor.x + (anchor.tx || 0) * direction / 3,
+              y: anchor.y + (anchor.ty || 0) * direction / 3,
+            });
+          }
+        }
+      }
+    }
   }
   return points.some((point) => ['x', 'y'].every((axis) => {
     const value = point[axis];
@@ -745,6 +894,10 @@ export function scaleObjects(objects, factor) {
     if (object.type === 'circle') {
       object.r *= factor;
       Object.assign(object, normal);
+    }
+    if (object.type === 'portal') {
+      object.width *= factor;
+      object.height *= factor;
     }
   }
   return objects;

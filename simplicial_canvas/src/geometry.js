@@ -300,11 +300,23 @@ export function setCurveControlPoint(anchor, point, direction = 1) {
 export function findPointSnap(screen, objects, canvas, viewport, threshold = 12, excludeId = null) {
   let nearest = null;
   for (const object of objects) {
-    if (object.type !== 'point' || object.visible === false || object.id === excludeId) continue;
-    const point = projectPoint(object, canvas, viewport);
-    const distance = Math.hypot(screen.x - point.x, screen.y - point.y);
-    if (distance <= threshold && (!nearest || distance < nearest.distance)) {
-      nearest = { object, distance };
+    if (object.visible === false || object.id === excludeId) continue;
+    let candidates = [];
+    if (object.type === 'point') candidates = [object];
+    else if (object.type === 'line') {
+      candidates = [
+        { x: object.x1, y: object.y1, z: object.z1 },
+        { x: object.x2, y: object.y2, z: object.z2 },
+      ];
+    } else if (object.type === 'curve') {
+      candidates = [object.anchors[0], object.anchors[object.anchors.length - 1]];
+    } else if (object.type === 'polygon') candidates = object.points;
+    for (const candidate of candidates) {
+      const projected = projectPoint(candidate, canvas, viewport);
+      const distance = Math.hypot(screen.x - projected.x, screen.y - projected.y);
+      if (distance <= threshold && (!nearest || distance < nearest.distance)) {
+        nearest = { object, point: candidate, distance };
+      }
     }
   }
   return nearest;
@@ -573,7 +585,9 @@ export function sceneForObject(object, canvas, viewport, automaticGaps = []) {
   } else if (object.type === 'circle') {
     const center = project({ x: object.cx, y: object.cy, z: object.cz });
     if (canvas.dimension === '2d') {
-      scene.nodes.push(withStyle(object, { kind: 'circle', cx: center.x, cy: center.y, r: object.r }));
+      scene.nodes.push(withStyle(object, {
+        kind: 'circle', cx: center.x, cy: center.y, r: object.r * (viewport.view?.zoom || 1),
+      }));
     } else {
       const normal = normalize([object.nx, object.ny, object.nz]);
       const seed = Math.abs(normal[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
@@ -593,6 +607,33 @@ export function sceneForObject(object, canvas, viewport, automaticGaps = []) {
     const points = object.points.map(project);
     if (points.length > 1) scene.nodes.push(withStyle(object, {
       kind: 'path', d: points.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' '), closed: true,
+    }));
+  } else if (object.type === 'region') {
+    if (object.segments.length) {
+      const start = project(object.segments[0].a);
+      const commands = object.segments.map((segment) => {
+        if (segment.kind === 'line') {
+          const end = project(segment.b);
+          return `L ${end.x} ${end.y}`;
+        }
+        const geometry = curveSegmentGeometry({ anchors: [segment.a, segment.b] }, 0, canvas, viewport);
+        const [, p1, p2, p3] = geometry.screen;
+        return `C ${p1.x} ${p1.y}, ${p2.x} ${p2.y}, ${p3.x} ${p3.y}`;
+      });
+      scene.nodes.push(withStyle(object, {
+        kind: 'path', d: `M ${start.x} ${start.y} ${commands.join(' ')}`, closed: true, fillOnly: true,
+      }));
+    }
+  } else if (object.type === 'portal') {
+    const p = project(object);
+    const zoom = viewport.view?.zoom || 1;
+    const width = object.width * zoom;
+    const height = object.height * zoom;
+    scene.nodes.push(withStyle(object, {
+      kind: 'portal', x: p.x - width / 2, y: p.y - height / 2, width, height,
+      viewWidth: object.width, viewHeight: object.height,
+      targetCanvasId: object.targetCanvasId, targetView: object.targetView,
+      targetCamera: object.targetCamera || null,
     }));
   } else if (object.type === 'text') {
     const p = project(object);

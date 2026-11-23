@@ -1,8 +1,9 @@
 import {
   activeCanvas, centerObjects, clampLabelOffset, clone, createCanvas, createCanvasObject, createProject, crossDimensionScaleFactor, duplicateObject,
   flipObjects, GRID_STEP_2D, hasGridAlignedGeometry, id, moveObject, parseProject, rememberCanvasProperty, resetCanvasView, rotateObjects,
-  scaleObjects, serializeProject, snapTextBoxSize, textBoxGridSize,
+  scaleObjects, serializeProject, snapObjectsMove2D, snapTextBoxSize, textBoxGridSize,
 } from './model.js';
+import { regionSegmentsFromObjects } from './region.js';
 import {
   cameraBasis, cameraQuaternion, curveControlPoint, findPointSnap, projectPoint,
   scaffoldAxes3D, scaffoldPoints3D, sceneForCanvas, screenDeltaToWorld, screenToDepth,
@@ -25,6 +26,10 @@ const propertiesElement = $('#properties');
 const tabsElement = $('#canvas-tabs');
 const fileInput = $('#file-input');
 const textEditor = $('#text-editor');
+const portalDialog = $('#portal-editor');
+const portalTarget = $('#portal-target');
+const portalPreview = $('#portal-preview');
+const portalConfirm = $('#portal-confirm');
 
 let project = createProject();
 let selected = new Set();
@@ -33,6 +38,8 @@ let viewport = { width: 1000, height: 700 };
 let interaction = null;
 let draft = null;
 let textEdit = null;
+let portalSession = null;
+let portalPreviewInteraction = null;
 let lastTextPress = null;
 let hoverSnap = null;
 let clipboard = [];
@@ -136,8 +143,116 @@ function editText(object, created = false) {
   textEditor.select();
 }
 
+function portalTargets() {
+  return project.canvases.filter((canvas) => canvas.id !== current().id);
+}
+
+function initialPortalTargetView(target, object) {
+  const targetZoom = Math.max(0.1, target.view?.zoom || 1);
+  const ratio = Math.min(object.width / viewport.width, object.height / viewport.height);
+  const zoom = targetZoom * ratio;
+  if (target.dimension === '3d') {
+    return {
+      x: (target.view?.x || 0) * ratio,
+      y: (target.view?.y || 0) * ratio,
+      zoom,
+    };
+  }
+  return {
+    x: (object.width / 2 - viewport.width / 2) * zoom + (target.view?.x || 0) * ratio,
+    y: (object.height / 2 - viewport.height / 2) * zoom + (target.view?.y || 0) * ratio,
+    zoom,
+  };
+}
+
+function renderPortalPreview() {
+  if (!portalSession) return;
+  const { object, targetView, targetCamera } = portalSession;
+  const width = Math.max(1, object.width);
+  const height = Math.max(1, object.height);
+  portalPreview.replaceChildren();
+  portalPreview.style.aspectRatio = `${width} / ${height}`;
+  portalPreview.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  portalTarget.value = portalSession.targetCanvasId;
+  const target = project.canvases.find((canvas) => canvas.id === portalSession.targetCanvasId);
+  portalConfirm.disabled = !target;
+  if (!target) return;
+  const renderTarget = target.dimension === '3d' && targetCamera
+    ? { ...target, camera: targetCamera }
+    : target;
+  const defs = svgElement('defs');
+  const group = svgElement('g');
+  portalPreview.append(defs, group);
+  renderSceneGroup(group, defs, renderTarget, { width, height, view: targetView }, {
+    project, markerPrefix: 'portal-preview-',
+  });
+}
+
+function openPortalEditor(object, created = false) {
+  finishTextEdit();
+  const targets = portalTargets();
+  const targetCanvasId = object.targetCanvasId || targets[0]?.id || '';
+  const target = targets.find((canvas) => canvas.id === targetCanvasId);
+  portalSession = {
+    object, created, targetCanvasId,
+    targetView: created && target
+      ? initialPortalTargetView(target, object)
+      : clone(object.targetView || { x: 0, y: 0, zoom: 1 }),
+    targetCamera: target?.dimension === '3d'
+      ? clone(object.targetCamera || target.camera)
+      : null,
+  };
+  portalTarget.replaceChildren();
+  for (const canvas of targets) {
+    const option = document.createElement('option');
+    option.value = canvas.id;
+    option.textContent = canvas.name;
+    portalTarget.append(option);
+  }
+  portalDialog.showModal();
+  renderPortalPreview();
+}
+
+function closePortalEditor(confirm = false) {
+  if (!portalSession) return;
+  const session = portalSession;
+  portalSession = null;
+  portalPreviewInteraction = null;
+  if (portalDialog.open) portalDialog.close();
+  const target = project.canvases.find((canvas) => canvas.id === session.targetCanvasId);
+  if (confirm && target) {
+    if (session.created) {
+      session.object.targetCanvasId = target.id;
+      session.object.targetView = clone(session.targetView);
+      session.object.targetCamera = clone(session.targetCamera);
+      addObject(session.object);
+    } else {
+      const changed = session.object.targetCanvasId !== target.id
+        || JSON.stringify(session.object.targetView) !== JSON.stringify(session.targetView)
+        || JSON.stringify(session.object.targetCamera || null) !== JSON.stringify(session.targetCamera);
+      if (changed) {
+        mutate(() => {
+          session.object.targetCanvasId = target.id;
+          session.object.targetView = clone(session.targetView);
+          session.object.targetCamera = clone(session.targetCamera);
+        });
+      } else renderAll();
+    }
+  } else {
+    if (session.created) selected.clear();
+    renderAll();
+  }
+}
+
+function portalPreviewPoint(event) {
+  const matrix = portalPreview.getScreenCTM();
+  if (!matrix) return { x: 0, y: 0 };
+  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  return { x: point.x, y: point.y };
+}
+
 function hitLineAt(point) {
-  const groups = [...sceneElement.querySelectorAll('[data-type="line"], [data-type="curve"]')];
+  const groups = [...sceneElement.querySelectorAll(':scope > [data-type="line"], :scope > [data-type="curve"]')];
   for (const group of groups.reverse()) {
     const paths = [...group.querySelectorAll('path:not([transform])')];
     for (const path of paths.reverse()) {
@@ -194,11 +309,11 @@ function snapCurveMove(original, delta) {
       x: anchor.x + delta.x, y: anchor.y + delta.y, z: (anchor.z || 0) + delta.z,
     };
     const screen = projectPoint(candidate, current(), viewport);
-    const snap = findPointSnap(screen, current().objects, current(), viewport);
+    const snap = findPointSnap(screen, current().objects, current(), viewport, 12, original.id);
     if (snap && (!nearest || snap.distance < nearest.distance)) {
       nearest = {
-        anchor, distance: snap.distance, radius: Math.max(9, snap.object.r + 5),
-        point: { x: snap.object.x, y: snap.object.y, z: snap.object.z || 0 },
+        anchor, distance: snap.distance, radius: Math.max(9, (snap.object.r || 4) + 5),
+        point: { x: snap.point.x, y: snap.point.y, z: snap.point.z || 0 },
       };
     }
     const auxiliary = snapPointForCanvas(candidate);
@@ -227,10 +342,10 @@ function worldPoint(event, reference = null, { fixed = null, excludeId = null, f
   const screen = clientPoint(event);
   const snap = findPointSnap(screen, current().objects, current(), viewport, 12, excludeId);
   let point = snap
-    ? { x: snap.object.x, y: snap.object.y, z: snap.object.z || 0 }
+    ? { x: snap.point.x, y: snap.point.y, z: snap.point.z || 0 }
     : screenToDepth(screen, reference, current(), viewport);
   if (feedback) {
-    feedback.snap = snap ? { point, radius: Math.max(9, snap.object.r + 5) } : null;
+    feedback.snap = snap ? { point, radius: Math.max(9, (snap.object.r || 4) + 5) } : null;
   }
   const worldAxis = Boolean(!snap && fixed && event.shiftKey);
   if (worldAxis) point = snapToNearestWorldAxis(point, fixed);
@@ -263,17 +378,26 @@ function renderTabs() {
   }
 }
 
+function objectScreenBox(object, group = null) {
+  if (['text', 'portal'].includes(object.type)) {
+    const center = projectPoint(object, current(), viewport);
+    const zoom = current().view.zoom || 1;
+    const width = object.type === 'text' ? object.boxWidth : object.width * zoom;
+    const height = object.type === 'text' ? object.boxHeight : object.height * zoom;
+    return {
+      x: center.x - width / 2, y: center.y - height / 2, width, height,
+    };
+  }
+  return group?.getBBox();
+}
+
 function renderSelection() {
   selectionElement.replaceChildren();
   const objects = selectedObjects();
   for (const object of objects) {
-    const group = sceneElement.querySelector(`[data-id="${object.id}"]`);
+    const group = sceneElement.querySelector(`:scope > [data-id="${object.id}"]`);
     if (!group) continue;
-    const center = object.type === 'text' ? projectPoint(object, current(), viewport) : null;
-    const box = center ? {
-      x: center.x - object.boxWidth / 2, y: center.y - object.boxHeight / 2,
-      width: object.boxWidth, height: object.boxHeight,
-    } : group.getBBox();
+    const box = objectScreenBox(object, group);
     selectionElement.append(svgElement('rect', {
       class: 'selection-box', x: box.x - 4, y: box.y - 4,
       width: box.width + 8, height: box.height + 8,
@@ -286,12 +410,12 @@ function renderSelection() {
       class: 'snap-ring', cx: point.x, cy: point.y, r: snap.radius,
     }));
   }
-  if (objects.length === 1 && objects[0].type === 'text') {
+  if (objects.length === 1 && ['text', 'portal'].includes(objects[0].type)) {
     const object = objects[0];
-    const center = projectPoint(object, current(), viewport);
+    const box = objectScreenBox(object);
     selectionElement.append(svgElement('circle', {
-      class: 'text-resize-handle', cx: center.x + object.boxWidth / 2, cy: center.y + object.boxHeight / 2, r: 5,
-      'data-id': object.id, 'data-text-resize': '', 'aria-label': '尺寸',
+      class: 'text-resize-handle', cx: box.x + box.width, cy: box.y + box.height, r: 5,
+      'data-id': object.id, [`data-${object.type}-resize`]: '', 'aria-label': '尺寸',
     }));
   }
   if (objects.length === 1 && objects[0].type === 'line') {
@@ -305,6 +429,16 @@ function renderSelection() {
         'data-id': object.id, 'data-endpoint': endpoint,
       }));
     }
+  }
+  if (objects.length === 1 && objects[0].type === 'polygon') {
+    const object = objects[0];
+    object.points.forEach((vertex, index) => {
+      const point = projectPoint(vertex, current(), viewport);
+      selectionElement.append(svgElement('circle', {
+        class: 'endpoint-handle polygon-vertex', cx: point.x, cy: point.y, r: 5,
+        'data-id': object.id, 'data-polygon-vertex': index,
+      }));
+    });
   }
   if (objects.length === 1 && objects[0].type === 'curve') {
     const object = objects[0];
@@ -395,8 +529,10 @@ function renderHelpers() {
 
 function renderCanvas() {
   const scaffoldTool = document.querySelector('[data-tool="scaffold"]');
+  const portalTool = document.querySelector('[data-tool="portal"]');
   scaffoldTool.hidden = current().dimension !== '3d';
-  if (scaffoldTool.hidden && tool === 'scaffold') {
+  portalTool.hidden = current().dimension !== '2d';
+  if ((scaffoldTool.hidden && tool === 'scaffold') || (portalTool.hidden && tool === 'portal')) {
     tool = 'select';
     draft = null;
     hoverSnap = null;
@@ -406,7 +542,7 @@ function renderCanvas() {
   canvasElement.setAttribute('viewBox', `0 0 ${viewport.width} ${viewport.height}`);
   canvasElement.dataset.tool = tool;
   renderHelpers();
-  renderSceneGroup(sceneElement, defsElement, current(), viewport);
+  renderSceneGroup(sceneElement, defsElement, current(), viewport, { project });
   renderSelection();
   renderDraft();
 }
@@ -417,7 +553,9 @@ function renderDraft() {
   const defs = svgElement('defs');
   const group = svgElement('g', { class: 'draft' });
   draftElement.append(defs, group);
-  renderSceneGroup(group, defs, { ...current(), objects: [draft.object] }, viewport);
+  renderSceneGroup(group, defs, { ...current(), objects: [draft.object] }, viewport, {
+    project, markerPrefix: 'draft-',
+  });
 }
 
 function iconButton(icon, label) {
@@ -597,27 +735,30 @@ function renderProperties() {
     propertiesElement.append(translation);
   }
 
-  const stroke = inputField('color', commonValue(objects, (object) => object.style.stroke) || '#1f2937');
-  stroke.addEventListener('change', () => setStyle('stroke', stroke.value));
-  propertiesElement.append(row('颜色', stroke));
+  const fillOnly = objects.every((object) => object.type === 'region');
+  if (!fillOnly) {
+    const stroke = inputField('color', commonValue(objects, (object) => object.style.stroke) || '#1f2937');
+    stroke.addEventListener('change', () => setStyle('stroke', stroke.value));
+    propertiesElement.append(row('颜色', stroke));
 
-  const opacityValue = commonValue(objects, (object) => object.style.strokeOpacity);
-  const opacity = inputField('range', opacityValue === '' ? 1 : opacityValue, { min: 0, max: 1, step: 0.01 });
-  opacity.addEventListener('change', () => setStyle('strokeOpacity', Number(opacity.value)));
-  propertiesElement.append(row('透明', opacity));
+    const opacityValue = commonValue(objects, (object) => object.style.strokeOpacity);
+    const opacity = inputField('range', opacityValue === '' ? 1 : opacityValue, { min: 0, max: 1, step: 0.01 });
+    opacity.addEventListener('change', () => setStyle('strokeOpacity', Number(opacity.value)));
+    propertiesElement.append(row('透明', opacity));
 
-  const width = inputField('number', commonValue(objects, (object) => object.style.strokeWidth));
-  width.min = 0.1; width.step = 0.5;
-  width.addEventListener('change', () => setStyle('strokeWidth', Math.max(0.1, Number(width.value))));
-  propertiesElement.append(row('粗细', width));
+    const width = inputField('number', commonValue(objects, (object) => object.style.strokeWidth));
+    width.min = 0.1; width.step = 0.5;
+    width.addEventListener('change', () => setStyle('strokeWidth', Math.max(0.1, Number(width.value))));
+    propertiesElement.append(row('粗细', width));
 
-  const dashes = { solid: [], long: [12, 6], short: [6, 5], dot: [1, 5], dashdot: [10, 5, 1, 5] };
-  const dashKey = commonValue(objects, (object) => Object.entries(dashes).find(([, value]) => JSON.stringify(value) === JSON.stringify(object.style.dash))?.[0] || 'solid');
-  const dash = selectField([['solid', '实线'], ['long', '长虚'], ['short', '短虚'], ['dot', '点线'], ['dashdot', '点划']], dashKey || 'solid');
-  dash.addEventListener('change', () => setStyle('dash', [...dashes[dash.value]]));
-  propertiesElement.append(row('线型', dash));
+    const dashes = { solid: [], long: [12, 6], short: [6, 5], dot: [1, 5], dashdot: [10, 5, 1, 5] };
+    const dashKey = commonValue(objects, (object) => Object.entries(dashes).find(([, value]) => JSON.stringify(value) === JSON.stringify(object.style.dash))?.[0] || 'solid');
+    const dash = selectField([['solid', '实线'], ['long', '长虚'], ['short', '短虚'], ['dot', '点线'], ['dashdot', '点划']], dashKey || 'solid');
+    dash.addEventListener('change', () => setStyle('dash', [...dashes[dash.value]]));
+    propertiesElement.append(row('线型', dash));
+  }
 
-  if (objects.some((object) => !['line', 'curve'].includes(object.type))) {
+  if (fillOnly || objects.some((object) => !['line', 'curve', 'portal'].includes(object.type))) {
     const fill = inputField('color', commonValue(objects, (object) => object.style.fill) || '#2563eb');
     fill.addEventListener('change', () => setStyle('fill', fill.value));
     propertiesElement.append(row('填色', fill));
@@ -655,6 +796,37 @@ function renderProperties() {
       rememberCanvasProperty(current(), object.type, 'r', value);
     }));
     propertiesElement.append(row('半径', radius));
+  }
+
+  if (objects.length === 1 && objects[0].type === 'portal') {
+    const object = objects[0];
+    const target = selectField(portalTargets().map((canvas) => [canvas.id, canvas.name]), object.targetCanvasId);
+    target.dataset.portalTargetProperty = '';
+    target.addEventListener('change', () => mutate(() => {
+      object.targetCanvasId = target.value;
+      object.targetView = { x: 0, y: 0, zoom: 1 };
+      const nextTarget = project.canvases.find((canvas) => canvas.id === target.value);
+      object.targetCamera = nextTarget?.dimension === '3d' ? clone(nextTarget.camera) : null;
+    }));
+    propertiesElement.append(row('目标', target));
+    const view = document.createElement('button');
+    view.type = 'button';
+    view.className = 'text-button';
+    view.textContent = '视野';
+    view.title = '视野';
+    view.addEventListener('click', () => openPortalEditor(object));
+    propertiesElement.append(row('视野', view));
+    for (const [key, label] of [['width', '框宽'], ['height', '框高']]) {
+      const input = inputField('number', object[key]);
+      input.min = 1; input.step = 1;
+      input.addEventListener('change', () => mutate(() => {
+        const numeric = Number(input.value);
+        const value = Number.isFinite(numeric) ? Math.max(1, numeric) : object[key];
+        object[key] = value;
+        rememberCanvasProperty(current(), object.type, key, value);
+      }));
+      propertiesElement.append(row(label, input));
+    }
   }
 
   if (objects.length === 1 && objects[0].type === 'text') {
@@ -706,9 +878,28 @@ function renderAll() {
   positionTextEditor();
 }
 
+function createRegionFromSelection() {
+  try {
+    const segments = regionSegmentsFromObjects(selectedObjects());
+    const object = createCanvasObject(current(), 'region', { segments });
+    tool = 'select';
+    draft = null;
+    hoverSnap = null;
+    document.querySelectorAll('.tool').forEach((button) => button.classList.toggle('active', button.dataset.tool === tool));
+    addObject(object);
+  } catch {
+    window.alert('未形成闭合区域');
+  }
+}
+
 function setTool(nextTool) {
   if (nextTool === 'scaffold' && current().dimension !== '3d') return;
+  if (nextTool === 'portal' && current().dimension !== '2d') return;
   finishTextEdit();
+  if (nextTool === 'region') {
+    createRegionFromSelection();
+    return;
+  }
   tool = nextTool;
   draft = null;
   hoverSnap = null;
@@ -790,11 +981,16 @@ function translateSelection(amounts) {
 function pasteSelection() {
   if (!clipboard.length) return;
   const crossDimension = clipboardDimension === '2d' && current().dimension === '3d';
-  const preserveGrid = crossDimension && hasGridAlignedGeometry(clipboard);
-  const copies = clipboard.map((object) => duplicateObject(object, 0));
+  const same2d = clipboardDimension === '2d' && current().dimension === '2d';
+  const source = clipboard.filter((object) => object.type !== 'portal'
+    || (current().dimension === '2d' && object.targetCanvasId !== current().id));
+  if (!source.length) return;
+  const preserveGrid = (crossDimension || same2d) && hasGridAlignedGeometry(source);
+  const pasteGridStep = crossDimension ? current().scaffoldStep : GRID_STEP_2D;
+  const copies = source.map((object) => duplicateObject(object, 0));
   if (crossDimension) scaleObjects(copies, crossDimensionScaleFactor(current()));
   mutate(() => {
-    centerObjects(copies, currentViewCenter(), current().dimension, preserveGrid ? current().scaffoldStep : null);
+    centerObjects(copies, currentViewCenter(), current().dimension, preserveGrid ? pasteGridStep : null);
     for (const object of copies) insertAtDefaultLayer(current().objects, object);
   });
   selected = new Set(copies.map((object) => object.id));
@@ -812,19 +1008,33 @@ function moveLayer(top) {
 }
 
 function objectCenter(object) {
-  if (['point', 'text'].includes(object.type)) return object;
+  if (['point', 'text', 'portal'].includes(object.type)) return object;
   if (object.type === 'line') return {
     x: (object.x1 + object.x2) / 2, y: (object.y1 + object.y2) / 2,
     z: ((object.z1 || 0) + (object.z2 || 0)) / 2,
   };
   if (object.type === 'circle') return { x: object.cx, y: object.cy, z: object.cz };
-  const points = object.type === 'curve' ? object.anchors : object.points;
+  const points = object.type === 'curve'
+    ? object.anchors
+    : object.type === 'region' ? object.segments.flatMap((segment) => [segment.a, segment.b]) : object.points;
   const sum = points.reduce((result, point) => ({
     x: result.x + point.x / points.length,
     y: result.y + point.y / points.length,
     z: result.z + (point.z || 0) / points.length,
   }), { x: 0, y: 0, z: 0 });
   return sum;
+}
+
+function samePolygonVertex(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0)) < 1e-7;
+}
+
+function commitPolygonVertex(polygonDraft, point) {
+  const points = polygonDraft.object.points;
+  points.length = polygonDraft.vertexCount;
+  if (points.some((vertex) => samePolygonVertex(vertex, point))) return;
+  points.push({ ...point });
+  polygonDraft.vertexCount += 1;
 }
 
 function beginDrawing(event, point) {
@@ -853,6 +1063,13 @@ function beginDrawing(event, point) {
       object: createCanvasObject(current(), 'text', { ...point, text: '' }),
       reference: point, moved: false,
     };
+  } else if (tool === 'portal') {
+    draft = {
+      object: createCanvasObject(current(), 'portal', {
+        ...point, targetCanvasId: portalTargets()[0]?.id || '', targetView: { x: 0, y: 0, zoom: 1 },
+      }),
+      reference: point, moved: false,
+    };
   } else if (tool === 'line') {
     draft = { object: createCanvasObject(current(), 'line', { x1: point.x, y1: point.y, z1: point.z, x2: point.x, y2: point.y, z2: point.z }), reference: point };
   } else if (tool === 'curve') {
@@ -867,8 +1084,12 @@ function beginDrawing(event, point) {
       nx: normal[0], ny: normal[1], nz: normal[2],
     }), reference: point };
   } else if (tool === 'polygon') {
-    if (!draft || draft.object.type !== 'polygon') draft = { object: createCanvasObject(current(), 'polygon', { points: [point] }), reference: point };
-    else draft.object.points.push(point);
+    if (!draft || draft.object.type !== 'polygon') {
+      draft = {
+        object: createCanvasObject(current(), 'polygon', { points: [point] }),
+        reference: point, vertexCount: 1,
+      };
+    } else commitPolygonVertex(draft, point);
   }
   if (draft) {
     canvasElement.setPointerCapture(event.pointerId);
@@ -919,14 +1140,14 @@ canvasElement.addEventListener('pointerdown', (event) => {
       return;
     }
   }
-  const resizeHandle = event.target.closest('[data-text-resize]');
+  const resizeHandle = event.target.closest('[data-text-resize], [data-portal-resize]');
   if (resizeHandle) {
     const object = current().objects.find((item) => item.id === resizeHandle.dataset.id);
-    if (object?.type === 'text') {
+    if (object && ['text', 'portal'].includes(object.type)) {
       selected = new Set([object.id]);
       lastTextPress = null;
       interaction = {
-        kind: 'text-resize', original: clone(object),
+        kind: `${object.type}-resize`, original: clone(object),
         center: projectPoint(object, current(), viewport), moved: false,
       };
       canvasElement.setPointerCapture(event.pointerId);
@@ -968,6 +1189,20 @@ canvasElement.addEventListener('pointerdown', (event) => {
       return;
     }
   }
+  const polygonHandle = event.target.closest('[data-polygon-vertex]');
+  if (polygonHandle) {
+    const object = current().objects.find((item) => item.id === polygonHandle.dataset.id);
+    if (object?.type === 'polygon') {
+      selected = new Set([object.id]);
+      interaction = {
+        kind: 'polygon-vertex', index: Number(polygonHandle.dataset.polygonVertex),
+        original: clone(object), moved: false,
+      };
+      canvasElement.setPointerCapture(event.pointerId);
+      renderAll();
+      return;
+    }
+  }
   const handle = event.target.closest('[data-endpoint]');
   if (handle) {
     const object = current().objects.find((item) => item.id === handle.dataset.id);
@@ -992,7 +1227,7 @@ canvasElement.addEventListener('pointerdown', (event) => {
     const depths = new Map([...originals].map(([objectId, object]) => [
       objectId, projectPoint(objectCenter(object), current(), viewport).depth,
     ]));
-    interaction = { kind: 'move', start: point, originals, depths, moved: false };
+    interaction = { kind: 'move', start: point, originals, depths, moved: false, additive: event.shiftKey };
   } else {
     if (!event.shiftKey) selected.clear();
     interaction = { kind: 'marquee', start: point, current: point };
@@ -1052,21 +1287,40 @@ canvasElement.addEventListener('pointermove', (event) => {
     renderAll();
     return;
   }
-  if (interaction?.kind === 'text-resize') {
+  if (['text-resize', 'portal-resize'].includes(interaction?.kind)) {
     const original = interaction.original;
     const object = current().objects.find((item) => item.id === original.id);
     if (!object) return;
-    const next = {
-      boxWidth: snapTextBoxSize(current(), Math.abs(point.x - interaction.center.x) * 2, original.boxWidth),
-      boxHeight: snapTextBoxSize(current(), Math.abs(point.y - interaction.center.y) * 2, original.boxHeight),
+    const width = Math.abs(point.x - interaction.center.x) * 2;
+    const height = Math.abs(point.y - interaction.center.y) * 2;
+    const next = object.type === 'text' ? {
+      boxWidth: snapTextBoxSize(current(), width, original.boxWidth),
+      boxHeight: snapTextBoxSize(current(), height, original.boxHeight),
+    } : {
+      width: Math.max(1, width / (current().view.zoom || 1)),
+      height: Math.max(1, height / (current().view.zoom || 1)),
     };
-    if (object.boxWidth === next.boxWidth && object.boxHeight === next.boxHeight) return;
+    if (Object.entries(next).every(([key, value]) => object[key] === value)) return;
     if (!interaction.moved) { pushHistory(); interaction.moved = true; }
     for (const [key, value] of Object.entries(next)) {
       if (object[key] === value) continue;
       object[key] = value;
       rememberCanvasProperty(current(), object.type, key, value);
     }
+    renderAll();
+    return;
+  }
+  if (interaction?.kind === 'polygon-vertex') {
+    const original = interaction.original;
+    const object = current().objects.find((item) => item.id === original.id);
+    const vertex = object?.points[interaction.index];
+    if (!vertex) return;
+    const reference = original.points[interaction.index];
+    const start = projectPoint(reference, current(), viewport);
+    if (!interaction.moved && Math.hypot(point.x - start.x, point.y - start.y) <= 1) return;
+    if (!interaction.moved) { pushHistory(); interaction.moved = true; }
+    const world = worldPoint(event, reference, { excludeId: original.id, feedback: interaction });
+    Object.assign(vertex, { x: world.x, y: world.y, z: world.z });
     renderAll();
     return;
   }
@@ -1085,7 +1339,7 @@ canvasElement.addEventListener('pointermove', (event) => {
     const fixed = {
       x: original[`x${fixedEndpoint}`], y: original[`y${fixedEndpoint}`], z: original[`z${fixedEndpoint}`],
     };
-    const world = worldPoint(event, reference, { fixed, feedback: interaction });
+    const world = worldPoint(event, reference, { fixed, excludeId: original.id, feedback: interaction });
     Object.assign(object, {
       [`x${endpoint}`]: world.x, [`y${endpoint}`]: world.y, [`z${endpoint}`]: world.z,
     });
@@ -1104,7 +1358,7 @@ canvasElement.addEventListener('pointermove', (event) => {
     const start = projectPoint(reference, current(), viewport);
     if (!interaction.moved && Math.hypot(point.x - start.x, point.y - start.y) <= 1) return;
     if (!interaction.moved) { pushHistory(); interaction.moved = true; }
-    const world = worldPoint(event, reference, { feedback: interaction });
+    const world = worldPoint(event, reference, { excludeId: original.id, feedback: interaction });
     if (interaction.kind === 'curve-anchor') {
       Object.assign(anchor, { x: world.x, y: world.y, z: world.z });
     } else {
@@ -1119,11 +1373,18 @@ canvasElement.addEventListener('pointermove', (event) => {
     if (!interaction.moved && Math.hypot(dx, dy) > 1) { pushHistory(); interaction.moved = true; }
     if (!interaction.moved) return;
     interaction.snap = null;
+    const originals = [...interaction.originals.values()];
+    const singleType = originals.length === 1 ? originals[0].type : null;
+    const gridMove = current().dimension === '2d' && current().gridSnap
+      && !['point', 'text', 'curve'].includes(singleType)
+      ? snapObjectsMove2D(originals, screenDeltaToWorld(dx, dy, 0, current(), viewport))
+      : null;
+    if (gridMove) interaction.snap = { point: gridMove.point, radius: 9 };
     for (const object of selectedObjects()) {
       const original = interaction.originals.get(object.id);
       if (!original) continue;
       const depth = interaction.depths.get(object.id);
-      let delta = screenDeltaToWorld(dx, dy, depth, current(), viewport);
+      let delta = gridMove?.delta || screenDeltaToWorld(dx, dy, depth, current(), viewport);
       if (original.type === 'curve' && interaction.originals.size === 1) {
         const snap = snapCurveMove(original, delta);
         if (snap) {
@@ -1137,8 +1398,8 @@ canvasElement.addEventListener('pointermove', (event) => {
         const snapPosition = original.type === 'text' ? projectPoint(candidate, current(), viewport) : point;
         const snap = findPointSnap(snapPosition, current().objects, current(), viewport, 12, original.id);
         if (snap) {
-          const target = { x: snap.object.x, y: snap.object.y, z: snap.object.z || 0 };
-          interaction.snap = { point: target, radius: Math.max(9, snap.object.r + 5) };
+          const target = { x: snap.point.x, y: snap.point.y, z: snap.point.z || 0 };
+          interaction.snap = { point: target, radius: Math.max(9, (snap.object.r || 4) + 5) };
           delta = {
             x: target.x - original.x,
             y: target.y - original.y,
@@ -1182,6 +1443,17 @@ canvasElement.addEventListener('pointermove', (event) => {
     object.boxHeight = snapTextBoxSize(current(), Math.abs(dy) * 2, defaults.boxHeight ?? 60);
     renderDraft();
     renderSelection();
+  } else if (draft?.object.type === 'portal') {
+    const object = draft.object;
+    const center = projectPoint(draft.reference, current(), viewport);
+    const dx = point.x - center.x;
+    const dy = point.y - center.y;
+    if (Math.hypot(dx, dy) > 1) draft.moved = true;
+    const zoom = current().view.zoom || 1;
+    object.width = Math.max(1, Math.abs(dx) * 2 / zoom);
+    object.height = Math.max(1, Math.abs(dy) * 2 / zoom);
+    renderDraft();
+    renderSelection();
   } else if (draft && ['line', 'curve', 'circle'].includes(draft.object.type)) {
     const object = draft.object;
     const fixed = object.type === 'line'
@@ -1202,10 +1474,11 @@ canvasElement.addEventListener('pointermove', (event) => {
     renderSelection();
   } else if (draft?.object.type === 'polygon' && draft.object.points.length) {
     const points = draft.object.points;
-    const last = points[points.length - 1];
     const world = worldPoint(event, draft.reference);
-    if (points.length === 1) points.push(world);
-    else Object.assign(last, world);
+    const duplicate = points.slice(0, draft.vertexCount).some((vertex) => samePolygonVertex(vertex, world));
+    if (duplicate) points.length = draft.vertexCount;
+    else if (points.length === draft.vertexCount) points.push(world);
+    else Object.assign(points[points.length - 1], world);
     renderDraft();
     renderSelection();
   }
@@ -1230,8 +1503,9 @@ function finishMarquee() {
   const right = Math.max(a.x, b.x);
   const top = Math.min(a.y, b.y);
   const bottom = Math.max(a.y, b.y);
-  for (const group of sceneElement.querySelectorAll('[data-id]')) {
-    const box = group.getBBox();
+  for (const group of sceneElement.querySelectorAll(':scope > [data-id]')) {
+    const object = current().objects.find((item) => item.id === group.dataset.id);
+    const box = object ? objectScreenBox(object, group) : group.getBBox();
     if (box.x >= left && box.y >= top && box.x + box.width <= right && box.y + box.height <= bottom) {
       selected.add(group.dataset.id);
     }
@@ -1241,12 +1515,23 @@ function finishMarquee() {
 
 canvasElement.addEventListener('pointerup', (event) => {
   if (interaction?.kind === 'marquee') finishMarquee();
+  const clickedPortal = interaction?.kind === 'move' && !interaction.moved && !interaction.additive
+    && interaction.originals.size === 1
+    ? [...interaction.originals.values()][0] : null;
   if (draft?.object.type === 'text') {
     const { object, moved } = draft;
     draft = null;
     if (moved) {
       addObject(object);
       editText(object, true);
+    } else renderAll();
+  } else if (draft?.object.type === 'portal') {
+    const { object, moved } = draft;
+    draft = null;
+    if (moved && object.width > 1 && object.height > 1) {
+      selected = new Set([object.id]);
+      renderAll();
+      openPortalEditor(object, true);
     } else renderAll();
   } else if (draft && ['line', 'curve', 'circle'].includes(draft.object.type)) {
     const object = draft.object;
@@ -1262,18 +1547,21 @@ canvasElement.addEventListener('pointerup', (event) => {
     if (valid) addObject(object); else renderAll();
   } else {
     interaction = null;
-    renderAll();
+    if (clickedPortal?.type === 'portal') {
+      const object = current().objects.find((item) => item.id === clickedPortal.id);
+      if (object) openPortalEditor(object); else renderAll();
+    } else renderAll();
   }
   interaction = null;
 });
 
 canvasElement.addEventListener('dblclick', (event) => {
   if (draft?.object.type === 'polygon') {
-    const object = draft.object;
-    if (object.points.length >= 3) {
-      const last = object.points[object.points.length - 1];
-      const previous = object.points[object.points.length - 2];
-      if (Math.hypot(last.x - previous.x, last.y - previous.y) < 1) object.points.pop();
+    const points = draft.object.points;
+    if (points.length > draft.vertexCount) commitPolygonVertex(draft, points[points.length - 1]);
+    if (draft.vertexCount >= 3) {
+      const object = draft.object;
+      object.points.length = draft.vertexCount;
       draft = null;
       addObject(object);
     }
@@ -1305,6 +1593,86 @@ canvasElement.addEventListener('contextmenu', (event) => event.preventDefault())
 canvasElement.addEventListener('auxclick', (event) => {
   if (event.button === 1) event.preventDefault();
 });
+portalTarget.addEventListener('change', () => {
+  if (!portalSession) return;
+  portalPreviewInteraction = null;
+  portalSession.targetCanvasId = portalTarget.value;
+  const target = project.canvases.find((canvas) => canvas.id === portalSession.targetCanvasId);
+  portalSession.targetView = target
+    ? initialPortalTargetView(target, portalSession.object)
+    : { x: 0, y: 0, zoom: 1 };
+  portalSession.targetCamera = target?.dimension === '3d' ? clone(target.camera) : null;
+  renderPortalPreview();
+});
+$('#portal-cancel').addEventListener('click', () => closePortalEditor(false));
+portalConfirm.addEventListener('click', () => closePortalEditor(true));
+portalDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closePortalEditor(false);
+});
+portalPreview.addEventListener('pointerdown', (event) => {
+  if (!portalSession) return;
+  const target = project.canvases.find((canvas) => canvas.id === portalSession.targetCanvasId);
+  const is3d = target?.dimension === '3d';
+  const kind = is3d && event.button === 0 ? 'orbit'
+    : (!is3d && event.button === 0) || (is3d && event.button === 1) ? 'pan' : null;
+  if (!kind) return;
+  portalPreviewInteraction = {
+    kind, start: portalPreviewPoint(event), origin: clone(portalSession.targetView),
+    ...(kind === 'orbit' ? {
+      yaw: portalSession.targetCamera.yaw,
+      pitch: portalSession.targetCamera.pitch,
+      quaternion: cameraQuaternion(portalSession.targetCamera),
+    } : {}),
+  };
+  portalPreview.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+portalPreview.addEventListener('pointermove', (event) => {
+  if (!portalSession || !portalPreviewInteraction) return;
+  const point = portalPreviewPoint(event);
+  if (portalPreviewInteraction.kind === 'pan') {
+    portalSession.targetView.x = portalPreviewInteraction.origin.x + point.x - portalPreviewInteraction.start.x;
+    portalSession.targetView.y = portalPreviewInteraction.origin.y + point.y - portalPreviewInteraction.start.y;
+  } else {
+    const camera = portalSession.targetCamera;
+    const targetViewport = {
+      width: Math.max(1, portalSession.object.width),
+      height: Math.max(1, portalSession.object.height),
+      view: portalSession.targetView,
+    };
+    if (camera.rotation === 'free') {
+      camera.quaternion = trackballQuaternion({
+        ...camera, quaternion: portalPreviewInteraction.quaternion,
+      }, portalPreviewInteraction.start, point, targetViewport);
+    } else {
+      camera.yaw = portalPreviewInteraction.yaw - (point.x - portalPreviewInteraction.start.x) * 0.4;
+      const nextPitch = portalPreviewInteraction.pitch + (point.y - portalPreviewInteraction.start.y) * 0.4;
+      camera.pitch = Math.max(-90, Math.min(90, nextPitch));
+    }
+  }
+  renderPortalPreview();
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  portalPreview.addEventListener(type, () => { portalPreviewInteraction = null; });
+}
+portalPreview.addEventListener('wheel', (event) => {
+  if (!portalSession) return;
+  event.preventDefault();
+  const point = portalPreviewPoint(event);
+  const width = Math.max(1, portalSession.object.width);
+  const height = Math.max(1, portalSession.object.height);
+  const targetViewport = { width, height, view: portalSession.targetView };
+  const base = unviewPoint(point, targetViewport);
+  const view = portalSession.targetView;
+  const zoom = Math.max(0.1, Math.min(10, view.zoom * Math.exp(-event.deltaY * 0.001)));
+  if (zoom === view.zoom) return;
+  view.x = point.x - width / 2 - (base.x - width / 2) * zoom;
+  view.y = point.y - height / 2 - (base.y - height / 2) * zoom;
+  view.zoom = zoom;
+  renderPortalPreview();
+}, { passive: false });
+
 canvasElement.addEventListener('wheel', (event) => {
   event.preventDefault();
   const point = clientPoint(event);
@@ -1378,13 +1746,25 @@ $('#new-project').addEventListener('click', () => {
   renderAll();
 });
 
+function applyOpenedProject(result) {
+  if (!result) return;
+  project = parseProject(result.data);
+  selected.clear(); undoStack = []; redoStack = []; draft = null;
+  interaction = null;
+  renderAll();
+}
+
 $('#open-project').addEventListener('click', async () => {
   try {
-    const result = await openProjectFile(fileInput);
-    if (!result) return;
-    project = parseProject(result.data);
-    selected.clear(); undoStack = []; redoStack = []; draft = null;
-    renderAll();
+    applyOpenedProject(await openProjectFile(fileInput));
+  } catch (error) {
+    window.alert(error.message);
+  }
+});
+
+window.simplicial?.onOpenProject?.((result) => {
+  try {
+    applyOpenedProject(result);
   } catch (error) {
     window.alert(error.message);
   }
@@ -1401,7 +1781,7 @@ $('#save-project').addEventListener('click', async () => {
 $('#export-svg').addEventListener('click', async () => {
   try {
     await window.MathJax?.startup?.promise;
-    const data = serializeCanvasSvg(current(), { width: viewport.width, height: viewport.height });
+    const data = serializeCanvasSvg(current(), { width: viewport.width, height: viewport.height }, project);
     await saveFile(data, `${current().name || '画布'}.svg`, 'svg');
   } catch (error) {
     window.alert(error.message);
@@ -1409,6 +1789,7 @@ $('#export-svg').addEventListener('click', async () => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (portalDialog.open) return;
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)) return;
   const command = event.ctrlKey || event.metaKey;
   if (command && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
