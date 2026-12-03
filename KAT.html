@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="在左侧编辑平面图，在右侧生成一族相切的圆。">
+<title>平面圆 · 编辑平面图，生成相切的圆</title>
+<style>
+  :root {
+    --bg: #f5f5f1;
+    --paper: #ffffff;
+    --ink: #20272b;
+    --muted: #6f7678;
+    --line: #e2e2d9;
+    --line-strong: #c9c9bd;
+    --accent: #2f5d50;
+    --danger: #b4534b;
+    --frame: #fbfbf7;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 34px 28px 48px;
+  }
+  header.masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .lede {
+    margin: 7px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+    gap: 26px;
+    margin-top: 24px;
+    align-items: start;
+  }
+  .card {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+    min-width: 0;
+  }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .card-head p {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .text-button {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .text-button:hover { border-color: var(--line-strong); }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 12px;
+  }
+  .tool {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.35;
+    cursor: pointer;
+  }
+  .tool:hover { border-color: var(--line-strong); }
+  .tool.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
+  .canvas-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fdfdfb;
+    border: 1px solid #efefe8;
+  }
+  svg { display: block; width: 100%; height: auto; }
+  #editor { aspect-ratio: 1 / 1; touch-action: none; cursor: crosshair; }
+  #packing { aspect-ratio: 1 / 1; }
+  .status {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 9px;
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 19px;
+  }
+  .status .warning { color: var(--danger); }
+  .toggles {
+    display: flex;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--muted);
+    padding-top: 2px;
+  }
+  .toggles label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggles input {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
+  .message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 26px;
+    background: rgba(253, 253, 251, 0.94);
+    text-align: center;
+  }
+  .message.hidden { display: none; }
+  .message strong { display: block; font-size: 14px; margin-bottom: 5px; }
+  .message p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .mobius {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-top: 13px;
+    padding-top: 13px;
+    border-top: 1px solid var(--line);
+  }
+  .mobius-pad {
+    width: 84px;
+    height: 84px;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    position: relative;
+    background: var(--paper);
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .mobius-pad::before {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border-radius: 50%;
+    border: 1px dashed #e0e0d7;
+  }
+  .mobius-pad.disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .mobius-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--paper);
+    box-shadow: 0 0 0 1px var(--accent);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .mobius-copy {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .mobius-copy button {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0;
+    margin-top: 3px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .footer-note {
+    margin-top: 20px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  @media (max-width: 900px) {
+    .page { padding: 24px 16px 36px; }
+    header.masthead { align-items: flex-start; flex-direction: column; gap: 8px; }
+    .workspace { grid-template-columns: 1fr; gap: 18px; }
+    #editor text { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">Koebe–Andreev–Thurston</div>
+      <h1>平面圆</h1>
+      <p class="lede">在左侧编辑平面图，右侧生成一族相切的圆。</p>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>图</h2>
+          <p>先用下面的按钮选择工具。拖动顶点可以移动它；右键仍然可以删除顶点或边。</p>
+        </div>
+        <button class="text-button" id="clear" type="button">清空</button>
+      </div>
+      <div class="tools" id="tools" role="group" aria-label="编辑工具">
+        <button class="tool active" type="button" data-mode="add-point" aria-pressed="true" title="点击空白处添加顶点">增加点</button>
+        <button class="tool" type="button" data-mode="add-edge" aria-pressed="false" title="依次点击两个顶点连边">增加边</button>
+        <button class="tool" type="button" data-mode="erase" aria-pressed="false" title="点击顶点或边删除">擦除</button>
+      </div>
+      <div class="canvas-wrap">
+        <svg id="editor" viewBox="0 0 620 620" role="img" aria-label="平面图编辑器">
+          <defs>
+            <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="1.5" cy="1.5" r="1.15" fill="#e4e4db"></circle>
+            </pattern>
+          </defs>
+          <rect x="0" y="0" width="620" height="620" fill="url(#dot-grid)"></rect>
+          <g id="editor-edges"></g>
+          <g id="editor-vertices"></g>
+        </svg>
+      </div>
+      <div class="status">
+        <span id="editor-count"></span>
+        <span class="warning" id="editor-warning"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>圆打包</h2>
+          <p>两个圆相切，当且仅当对应的两个顶点之间有边。</p>
+        </div>
+        <div class="toggles">
+          <label><input type="checkbox" id="show-edges" checked> 边</label>
+          <label><input type="checkbox" id="show-labels"> 标签</label>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <svg id="packing" viewBox="-1.12 -1.12 2.24 2.24" role="img" aria-label="圆打包">
+          <circle cx="0" cy="0" r="1" fill="var(--frame)" stroke="#e7e7de" stroke-width="1" vector-effect="non-scaling-stroke"></circle>
+          <g id="packing-circles"></g>
+          <g id="packing-edges"></g>
+          <g id="packing-labels"></g>
+        </svg>
+        <div class="message hidden" id="packing-message">
+          <div>
+            <strong>暂时无法打包</strong>
+            <p id="message-text"></p>
+          </div>
+        </div>
+      </div>
+      <div class="status">
+        <span id="packing-status"></span>
+        <span>相切图与左侧的图同构</span>
+      </div>
+      <div class="mobius">
+        <div class="mobius-pad" id="mobius-pad" aria-label="Möbius 变换参数">
+          <div class="mobius-dot" id="mobius-dot"></div>
+        </div>
+        <div class="mobius-copy">
+          拖动小点，对整个圆族施加保持单位圆盘的 Möbius 变换。相切关系不变。
+          <br>
+          <button id="mobius-reset" type="button">重置</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <p class="footer-note">
+    外圈面保持原来的边数。外圈角度固定为正 k 边形的内角，外圈半径由方程解出；没有弦时它们相等，有弦时会自动调整。内部非三角形面会先加入辅助圆，再把辅助圆删去。若图的面全是三角形，这族圆在 Möbius 变换与反射下唯一。
+  </p>
+</div>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ */
+/* 平面图与圆打包的算法                                               */
+/* ------------------------------------------------------------------ */
+
+function buildRotation(vertices, edges) {
+  const n = vertices.length;
+  const rot = Array.from({ length: n }, () => []);
+  for (const [u, v] of edges) {
+    rot[u].push(v);
+    rot[v].push(u);
+  }
+  for (let v = 0; v < n; v++) {
+    const p = vertices[v];
+    rot[v].sort((a, b) => {
+      const aa = Math.atan2(vertices[a].y - p.y, vertices[a].x - p.x);
+      const bb = Math.atan2(vertices[b].y - p.y, vertices[b].x - p.x);
+      return aa - bb;
+    });
+  }
+  return rot;
+}
+
+function facesFromRotation(rot) {
+  const n = rot.length;
+  const visited = new Set();
+  const faces = [];
+  const faceOfDart = new Map();
+  for (let u = 0; u < n; u++) {
+    for (const v of rot[u]) {
+      const key = u * n + v;
+      if (visited.has(key)) continue;
+      const darts = [];
+      let a = u;
+      let b = v;
+      let guard = 0;
+      while (true) {
+        visited.add(a * n + b);
+        darts.push([a, b]);
+        const neighbours = rot[b];
+        const idx = neighbours.indexOf(a);
+        if (idx < 0) throw new Error("平面嵌入的旋转次序不一致。");
+        const c = neighbours[(idx - 1 + neighbours.length) % neighbours.length];
+        a = b;
+        b = c;
+        if (a === u && b === v) break;
+        if (++guard > n * n + 10) throw new Error("面的遍历没有闭合。");
+      }
+      const fi = faces.length;
+      faces.push(darts.map(([x]) => x));
+      for (const [x, y] of darts) faceOfDart.set(x * n + y, fi);
+    }
+  }
+  return { faces, faceOfDart };
+}
+
+function faceSignedArea(face, vertices) {
+  let area = 0;
+  for (let i = 0; i < face.length; i++) {
+    const a = vertices[face[i]];
+    const b = vertices[face[(i + 1) % face.length]];
+    area += a.x * b.y - b.x * a.y;
+  }
+  return area / 2;
+}
+
+function findOuterFace(faces, vertices) {
+  let best = null;
+  let bestArea = -1;
+  for (const face of faces) {
+    if (face.length < 3) continue;
+    const area = Math.abs(faceSignedArea(face, vertices));
+    if (area > bestArea) {
+      bestArea = area;
+      best = face;
+    }
+  }
+  if (!best) throw new Error("没有找到外圈面。");
+  return best;
+}
+
+function isConnected(rot) {
+  const n = rot.length;
+  if (n === 0) return false;
+  const seen = new Array(n).fill(false);
+  const stack = [0];
+  seen[0] = true;
+  let count = 0;
+  while (stack.length) {
+    const u = stack.pop();
+    count++;
+    for (const v of rot[u]) {
+      if (!seen[v]) {
+        seen[v] = true;
+        stack.push(v);
+      }
+    }
+  }
+  return count === n;
+}
+
+function isTwoConnected(rot) {
+  const n = rot.length;
+  if (n < 4 || !isConnected(rot)) return false;
+  const disc = new Array(n).fill(-1);
+  const low = new Array(n).fill(0);
+  const parent = new Array(n).fill(-1);
+  let time = 0;
+  let articulation = false;
+  function dfs(u) {
+    disc[u] = low[u] = time++;
+    let children = 0;
+    for (const v of rot[u]) {
+      if (disc[v] === -1) {
+        parent[v] = u;
+        children++;
+        dfs(v);
+        low[u] = Math.min(low[u], low[v]);
+        if (parent[u] === -1 && children > 1) articulation = true;
+        if (parent[u] !== -1 && low[v] >= disc[u]) articulation = true;
+      } else if (v !== parent[u]) {
+        low[u] = Math.min(low[u], disc[v]);
+      }
+    }
+  }
+  dfs(0);
+  return !articulation;
+}
+
+function orient(a, b, c) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function onSegment(a, b, c) {
+  return (
+    Math.min(a.x, b.x) - 1e-9 <= c.x &&
+    c.x <= Math.max(a.x, b.x) + 1e-9 &&
+    Math.min(a.y, b.y) - 1e-9 <= c.y &&
+    c.y <= Math.max(a.y, b.y) + 1e-9
+  );
+}
+
+function segmentsIntersect(a, b, c, d) {
+  const o1 = orient(a, b, c);
+  const o2 = orient(a, b, d);
+  const o3 = orient(c, d, a);
+  const o4 = orient(c, d, b);
+  const eps = 1e-8;
+  if (o1 * o2 < -eps && o3 * o4 < -eps) return true;
+  if (Math.abs(o1) <= eps && onSegment(a, b, c)) return true;
+  if (Math.abs(o2) <= eps && onSegment(a, b, d)) return true;
+  if (Math.abs(o3) <= eps && onSegment(c, d, a)) return true;
+  if (Math.abs(o4) <= eps && onSegment(c, d, b)) return true;
+  return false;
+}
+
+function pointSegmentDistance(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function crossingEdgeIndices(vertices, edges) {
+  const bad = new Set();
+  for (let i = 0; i < edges.length; i++) {
+    const [a, b] = edges[i];
+    for (let j = i + 1; j < edges.length; j++) {
+      const [c, d] = edges[j];
+      if (a === c || a === d || b === c || b === d) continue;
+      if (segmentsIntersect(vertices[a], vertices[b], vertices[c], vertices[d])) {
+        bad.add(i);
+        bad.add(j);
+      }
+    }
+    for (let w = 0; w < vertices.length; w++) {
+      if (w === a || w === b) continue;
+      if (pointSegmentDistance(vertices[w], vertices[a], vertices[b]) < 10) {
+        bad.add(i);
+      }
+    }
+  }
+  return bad;
+}
+
+function triangulate(rot, outerFace) {
+  const work = rot.map((row) => row.slice());
+  for (let round = 0; round < 100; round++) {
+    const n = work.length;
+    const { faces, faceOfDart } = facesFromRotation(work);
+    const outerIndex = faceOfDart.get(outerFace[0] * n + outerFace[1]);
+    if (outerIndex === undefined) throw new Error("外圈面丢失了。");
+    const bad = [];
+    for (let i = 0; i < faces.length; i++) {
+      if (i === outerIndex) continue;
+      const face = faces[i];
+      if (face.length !== 3 || new Set(face).size !== 3) bad.push(face);
+    }
+    if (bad.length === 0) return work;
+    const face = bad[0];
+    const k = face.length;
+    if (k < 3) throw new Error("这个面退化了，无法三角剖分。");
+    const w = work.length;
+    work.push([]);
+    for (let i = 0; i < k; i++) {
+      const v = face[i];
+      const prev = face[(i - 1 + k) % k];
+      const idx = work[v].indexOf(prev);
+      if (idx < 0) throw new Error("无法在面中插入辅助顶点。");
+      work[v].splice(idx, 0, w);
+    }
+    work[w] = face.slice();
+  }
+  throw new Error("三角剖分没有完成。");
+}
+
+function angleAndDerivatives(ra, rb, rc) {
+  let q = (rb / (ra + rb)) * (rc / (ra + rc));
+  q = Math.min(1 - 1e-15, Math.max(1e-15, q));
+  const alpha = 2 * Math.asin(Math.sqrt(q));
+  const coefficient = Math.sqrt(q / (1 - q));
+  const da = -coefficient * ra * (1 / (ra + rb) + 1 / (ra + rc));
+  const db = (coefficient * ra) / (ra + rb);
+  const dc = (coefficient * ra) / (ra + rc);
+  return { alpha, da, db, dc };
+}
+
+function solveLinear(matrix, rhs) {
+  const n = rhs.length;
+  const a = matrix.map((row, i) => [...row, rhs[i]]);
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let row = col + 1; row < n; row++) {
+      if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row;
+    }
+    if (Math.abs(a[pivot][col]) < 1e-14) a[pivot][col] = 1e-14;
+    [a[col], a[pivot]] = [a[pivot], a[col]];
+    const p = a[col][col];
+    for (let j = col; j <= n; j++) a[col][j] /= p;
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
+      const factor = a[row][col];
+      if (factor === 0) continue;
+      for (let j = col; j <= n; j++) a[row][j] -= factor * a[col][j];
+    }
+  }
+  return a.map((row) => row[n]);
+}
+
+function evaluateAngles(
+  radii,
+  faces,
+  n,
+  m,
+  index,
+  boundarySet,
+  boundaryAngle,
+  outerFaceIndex
+) {
+  const residual = new Array(n).fill(0);
+  const jacobian = Array.from({ length: n }, () => new Float64Array(m));
+  for (let fi = 0; fi < faces.length; fi++) {
+    if (fi === outerFaceIndex) continue;
+    const face = faces[fi];
+    if (face.length !== 3) throw new Error("内部面还没有三角剖分。");
+    for (let t = 0; t < 3; t++) {
+      const a = face[t];
+      const b = face[(t + 1) % 3];
+      const c = face[(t + 2) % 3];
+      const { alpha, da, db, dc } = angleAndDerivatives(
+        radii[a],
+        radii[b],
+        radii[c]
+      );
+      residual[a] += alpha;
+      if (index[a] >= 0) jacobian[a][index[a]] += da;
+      if (index[b] >= 0) jacobian[a][index[b]] += db;
+      if (index[c] >= 0) jacobian[a][index[c]] += dc;
+    }
+  }
+  for (let v = 0; v < n; v++) {
+    residual[v] -= boundarySet.has(v) ? boundaryAngle : 2 * Math.PI;
+  }
+  return { residual, jacobian };
+}
+
+function maxAbs(values) {
+  let result = 0;
+  for (const value of values) result = Math.max(result, Math.abs(value));
+  return result;
+}
+
+function solveRadii(rot, faces, boundary, outerFaceIndex, tolerance = 1e-10) {
+  const n = rot.length;
+  const boundarySet = new Set(boundary);
+  const boundaryAngle = ((boundary.length - 2) * Math.PI) / boundary.length;
+  const gauge = boundary[0];
+  const variables = [];
+  const index = new Array(n).fill(-1);
+  for (let v = 0; v < n; v++) {
+    if (v !== gauge) {
+      index[v] = variables.length;
+      variables.push(v);
+    }
+  }
+  const m = variables.length;
+  if (m === 0) {
+    const { residual } = evaluateAngles(
+      new Array(n).fill(1),
+      faces,
+      n,
+      0,
+      index,
+      boundarySet,
+      boundaryAngle,
+      outerFaceIndex
+    );
+    return { radii: new Array(n).fill(1), residual: maxAbs(residual) };
+  }
+
+  let x = new Array(m).fill(0);
+  for (let iteration = 0; iteration < 120; iteration++) {
+    const radii = new Array(n).fill(1);
+    for (let i = 0; i < m; i++) radii[variables[i]] = Math.exp(x[i]);
+    const { residual, jacobian } = evaluateAngles(
+      radii,
+      faces,
+      n,
+      m,
+      index,
+      boundarySet,
+      boundaryAngle,
+      outerFaceIndex
+    );
+    const norm = Math.sqrt(
+      residual.reduce((sum, value) => sum + value * value, 0)
+    );
+    if (maxAbs(residual) < tolerance) break;
+
+    const normal = Array.from({ length: m }, () => new Array(m).fill(0));
+    const gradient = new Array(m).fill(0);
+    for (let row = 0; row < n; row++) {
+      for (let a = 0; a < m; a++) {
+        const ja = jacobian[row][a];
+        if (ja === 0) continue;
+        gradient[a] += ja * residual[row];
+        for (let b = 0; b < m; b++) {
+          const jb = jacobian[row][b];
+          if (jb !== 0) normal[a][b] += ja * jb;
+        }
+      }
+    }
+    for (let i = 0; i < m; i++) normal[i][i] += 1e-12;
+    const solution = solveLinear(
+      normal,
+      gradient.map((value) => -value)
+    );
+    let stepNorm = Math.sqrt(
+      solution.reduce((sum, value) => sum + value * value, 0)
+    );
+    if (!Number.isFinite(stepNorm)) break;
+    if (stepNorm > 4) {
+      const scale = 4 / stepNorm;
+      for (let i = 0; i < m; i++) solution[i] *= scale;
+    }
+    let accepted = false;
+    let scale = 1;
+    for (let search = 0; search < 40; search++) {
+      const trial = x.map((value, i) => value + scale * solution[i]);
+      const trialRadii = new Array(n).fill(1);
+      for (let i = 0; i < m; i++) trialRadii[variables[i]] = Math.exp(trial[i]);
+      const trialData = evaluateAngles(
+        trialRadii,
+        faces,
+        n,
+        m,
+        index,
+        boundarySet,
+        boundaryAngle,
+        outerFaceIndex
+      );
+      const trialNorm = Math.sqrt(
+        trialData.residual.reduce((sum, value) => sum + value * value, 0)
+      );
+      if (trialNorm < norm * (1 - 1e-4 * scale)) {
+        x = trial;
+        accepted = true;
+        break;
+      }
+      scale *= 0.5;
+    }
+    if (!accepted) break;
+  }
+
+  const radii = new Array(n).fill(1);
+  for (let i = 0; i < m; i++) radii[variables[i]] = Math.exp(x[i]);
+  const { residual } = evaluateAngles(
+    radii,
+    faces,
+    n,
+    m,
+    index,
+    boundarySet,
+    boundaryAngle,
+    outerFaceIndex
+  );
+  return { radii, residual: maxAbs(residual) };
+}
+
+function thirdPoint(p1, p2, d1, d2, other, opposite) {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const length = Math.hypot(dx, dy);
+  const ux = dx / length;
+  const uy = dy / length;
+  const x = (d1 * d1 - d2 * d2 + length * length) / (2 * length);
+  let h2 = d1 * d1 - x * x;
+  if (h2 < 0) h2 = 0;
+  const h = Math.sqrt(h2);
+  const bx = p1.x + x * ux;
+  const by = p1.y + x * uy;
+  const px = -uy;
+  const py = ux;
+  const rx = other.x - p1.x;
+  const ry = other.y - p1.y;
+  const cross = ux * ry - uy * rx;
+  let sign = cross > 0 ? -1 : 1;
+  if (!opposite) sign = -sign;
+  return { x: bx + sign * h * px, y: by + sign * h * py };
+}
+
+function placeCenters(rot, facesData, boundary, radii, outerFaceIndex, orientation) {
+  const { faces, faceOfDart } = facesData;
+  const n = rot.length;
+  const k = boundary.length;
+  if (k < 3) throw new Error("外圈面至少要有三条边。");
+  const centers = new Array(n);
+  const placed = new Array(n).fill(false);
+  const sides = new Array(k);
+  let maxSide = 0;
+  for (let i = 0; i < k; i++) {
+    const next = boundary[(i + 1) % k];
+    sides[i] = radii[boundary[i]] + radii[next];
+    maxSide = Math.max(maxSide, sides[i]);
+  }
+
+  let point = { x: 0, y: 0 };
+  let direction = 0;
+  const turn = orientation * (2 * Math.PI) / k;
+  for (let i = 0; i < k; i++) {
+    centers[boundary[i]] = { x: point.x, y: point.y };
+    placed[boundary[i]] = true;
+    point.x += sides[i] * Math.cos(direction);
+    point.y += sides[i] * Math.sin(direction);
+    direction += turn;
+  }
+  if (Math.hypot(point.x, point.y) > 1e-5 * Math.max(1, maxSide)) {
+    throw new Error("外圈圆无法闭合成一个多边形。");
+  }
+
+  const center = { x: 0, y: 0 };
+  for (const vertex of boundary) {
+    center.x += centers[vertex].x / k;
+    center.y += centers[vertex].y / k;
+  }
+
+  const placedFaces = new Set([outerFaceIndex]);
+  const queue = [];
+  const seedFace = (u, v) => {
+    const gi = faceOfDart.get(v * n + u);
+    if (gi === undefined || gi === outerFaceIndex || placedFaces.has(gi)) return;
+    const nf = faces[gi];
+    if (nf.length !== 3) return;
+    const third = nf.find((x) => x !== u && x !== v);
+    if (!placed[third]) {
+      centers[third] = thirdPoint(
+        centers[u],
+        centers[v],
+        radii[u] + radii[third],
+        radii[v] + radii[third],
+        center,
+        false
+      );
+      placed[third] = true;
+    }
+    placedFaces.add(gi);
+    queue.push(gi);
+  };
+
+  for (let i = 0; i < k; i++) {
+    seedFace(boundary[i], boundary[(i + 1) % k]);
+  }
+
+  while (queue.length) {
+    const fi = queue.pop();
+    const face = faces[fi];
+    if (face.length !== 3) continue;
+    for (let t = 0; t < 3; t++) {
+      const u = face[t];
+      const v = face[(t + 1) % 3];
+      const gi = faceOfDart.get(v * n + u);
+      if (gi === undefined || gi === outerFaceIndex || placedFaces.has(gi)) continue;
+      const nf = faces[gi];
+      const third = nf.find((x) => x !== u && x !== v);
+      if (!placed[third]) {
+        const other = face.find((x) => x !== u && x !== v);
+        centers[third] = thirdPoint(
+          centers[u],
+          centers[v],
+          radii[u] + radii[third],
+          radii[v] + radii[third],
+          centers[other],
+          true
+        );
+        placed[third] = true;
+      }
+      placedFaces.add(gi);
+      queue.push(gi);
+    }
+  }
+  if (placed.some((value) => !value)) {
+    throw new Error("有圆心无法放置。");
+  }
+  return centers;
+}
+
+function packGraph(vertices, edges, originalCount) {
+  const rot = buildRotation(vertices, edges);
+  if (!isConnected(rot)) throw new Error("图需要连通。");
+  const initialFaces = facesFromRotation(rot);
+  const outerFace = findOuterFace(initialFaces.faces, vertices).slice();
+  if (outerFace.length < 3) throw new Error("外圈面退化了。");
+  const orientation = faceSignedArea(outerFace, vertices) < 0 ? -1 : 1;
+
+  const triangulated = triangulate(rot, outerFace);
+  const facesData = facesFromRotation(triangulated);
+  const n = triangulated.length;
+  const outerFaceIndex = facesData.faceOfDart.get(
+    outerFace[0] * n + outerFace[1]
+  );
+  if (outerFaceIndex === undefined) throw new Error("外圈面丢失了。");
+  for (let i = 0; i < facesData.faces.length; i++) {
+    if (i !== outerFaceIndex && facesData.faces[i].length !== 3) {
+      throw new Error("三角剖分没有完成。");
+    }
+  }
+
+  const { radii, residual } = solveRadii(
+    triangulated,
+    facesData.faces,
+    outerFace,
+    outerFaceIndex
+  );
+  if (residual > 1e-6) {
+    throw new Error(
+      "数值求解没有收敛。请挪动一下顶点，或检查外圈面是否过于狭长。"
+    );
+  }
+  const centers = placeCenters(
+    triangulated,
+    facesData,
+    outerFace,
+    radii,
+    outerFaceIndex,
+    orientation
+  );
+  return { radii, centers, residual, outerFace, faces: facesData.faces };
+}
+
+/* ------------------------------------------------------------------ */
+/* 圆反演与显示                                                       */
+/* ------------------------------------------------------------------ */
+
+const PAD_LIMIT = 0.8;
+
+function mobius(z, a) {
+  const x = z.x;
+  const y = z.y;
+  const ar = a.re;
+  const ai = a.im;
+  const numRe = x + ar;
+  const numIm = y + ai;
+  const denRe = 1 + ar * x + ai * y;
+  const denIm = ar * y - ai * x;
+  const d2 = denRe * denRe + denIm * denIm;
+  if (d2 < 1e-14) return { x, y };
+  return {
+    x: (numRe * denRe + numIm * denIm) / d2,
+    y: (numIm * denRe - numRe * denIm) / d2,
+  };
+}
+
+function circleThrough(p1, p2, p3) {
+  const ax = p1.x, ay = p1.y;
+  const bx = p2.x, by = p2.y;
+  const cx = p3.x, cy = p3.y;
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  if (Math.abs(d) < 1e-12) return null;
+  const a2 = ax * ax + ay * ay;
+  const b2 = bx * bx + by * by;
+  const c2 = cx * cx + cy * cy;
+  const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+  const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+  return { x: ux, y: uy, r: Math.hypot(ax - ux, ay - uy) };
+}
+
+function transformCircle(circle, a) {
+  const p1 = mobius({ x: circle.x + circle.r, y: circle.y }, a);
+  const p2 = mobius({ x: circle.x, y: circle.y + circle.r }, a);
+  const p3 = mobius({ x: circle.x - circle.r, y: circle.y }, a);
+  const out = circleThrough(p1, p2, p3);
+  if (!out || !Number.isFinite(out.x) || !Number.isFinite(out.y) || !Number.isFinite(out.r)) {
+    return null;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* 编辑器与页面状态                                                   */
+/* ------------------------------------------------------------------ */
+
+const editorSvg = document.getElementById("editor");
+const editorEdges = document.getElementById("editor-edges");
+const editorVertices = document.getElementById("editor-vertices");
+const editorCount = document.getElementById("editor-count");
+const editorWarning = document.getElementById("editor-warning");
+const clearButton = document.getElementById("clear");
+const toolButtons = document.querySelectorAll(".tool");
+const packingSvg = document.getElementById("packing");
+const packingEdges = document.getElementById("packing-edges");
+const packingCircles = document.getElementById("packing-circles");
+const packingLabels = document.getElementById("packing-labels");
+const packingStatus = document.getElementById("packing-status");
+const packingMessage = document.getElementById("packing-message");
+const messageText = document.getElementById("message-text");
+const showEdges = document.getElementById("show-edges");
+const showLabels = document.getElementById("show-labels");
+const mobiusPad = document.getElementById("mobius-pad");
+const mobiusDot = document.getElementById("mobius-dot");
+const mobiusReset = document.getElementById("mobius-reset");
+
+const VERTEX_RADIUS = 22;
+const VERTEX_HIT_RADIUS = 28;
+const EDGE_HIT_DISTANCE = 14;
+
+const state = {
+  mode: "add-point",
+  vertices: [
+    { id: 0, x: 310, y: 120 },
+    { id: 1, x: 491, y: 251 },
+    { id: 2, x: 422, y: 464 },
+    { id: 3, x: 198, y: 464 },
+    { id: 4, x: 129, y: 251 },
+    { id: 5, x: 310, y: 310 },
+  ],
+  edges: [
+    [0, 1], [1, 2], [2, 3], [3, 4], [4, 0],
+    [0, 5], [1, 5], [2, 5], [3, 5], [4, 5],
+  ],
+  nextId: 6,
+  selected: null,
+  drag: null,
+  packing: null,
+  mobius: { re: 0, im: 0 },
+  showEdges: true,
+  showLabels: false,
+  warning: "",
+  colorSeed: Math.random() * 360,
+  colorIndex: 0,
+};
+
+function hslToRgb(hue, saturation, lightness) {
+  const h = ((hue % 360) + 360) % 360 / 360;
+  const s = saturation;
+  const l = lightness;
+  if (s === 0) return [l, l, l];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t) => {
+    let u = t;
+    if (u < 0) u += 1;
+    if (u > 1) u -= 1;
+    if (u < 1 / 6) return p + (q - p) * 6 * u;
+    if (u < 1 / 2) return q;
+    if (u < 2 / 3) return p + (q - p) * (2 / 3 - u) * 6;
+    return p;
+  };
+  return [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)];
+}
+
+function makeVertexColor() {
+  const hue =
+    (state.colorSeed +
+      state.colorIndex * 137.508 +
+      (Math.random() - 0.5) * 16) %
+    360;
+  state.colorIndex++;
+  const saturation = 88 + Math.random() * 12;
+  const lightness = 58 + Math.random() * 8;
+  const [red, green, blue] = hslToRgb(
+    hue,
+    saturation / 100,
+    lightness / 100
+  );
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return {
+    color: `hsl(${hue.toFixed(1)}, ${saturation.toFixed(1)}%, ${lightness.toFixed(1)}%)`,
+    textColor: luminance > 0.56 ? "#111827" : "#ffffff",
+  };
+}
+
+for (const vertex of state.vertices) {
+  Object.assign(vertex, makeVertexColor());
+}
+
+let packingTimer = null;
+
+function clamp(value, low, high) {
+  return Math.max(low, Math.min(high, value));
+}
+
+function vertexById(id) {
+  return state.vertices.find((vertex) => vertex.id === id) || null;
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  state.selected = null;
+  state.drag = null;
+  for (const button of toolButtons) {
+    const active = button.dataset.mode === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  editorSvg.style.cursor =
+    mode === "add-point"
+      ? "crosshair"
+      : mode === "add-edge"
+        ? "crosshair"
+        : "default";
+  renderEditor();
+}
+
+for (const button of toolButtons) {
+  button.addEventListener("click", () => setMode(button.dataset.mode));
+}
+
+function toSvg(event) {
+  const point = editorSvg.createSVGPoint();
+  point.x = event.clientX;
+  point.y = event.clientY;
+  const matrix = editorSvg.getScreenCTM();
+  if (!matrix) return { x: 0, y: 0 };
+  const transformed = point.matrixTransform(matrix.inverse());
+  return { x: transformed.x, y: transformed.y };
+}
+
+function vertexAt(position) {
+  for (let i = state.vertices.length - 1; i >= 0; i--) {
+    const vertex = state.vertices[i];
+    if (Math.hypot(vertex.x - position.x, vertex.y - position.y) <= VERTEX_HIT_RADIUS) {
+      return vertex;
+    }
+  }
+  return null;
+}
+
+function edgeAt(position) {
+  for (let i = state.edges.length - 1; i >= 0; i--) {
+    const [a, b] = state.edges[i];
+    const va = vertexById(a);
+    const vb = vertexById(b);
+    if (!va || !vb) continue;
+    if (pointSegmentDistance(position, va, vb) <= EDGE_HIT_DISTANCE) return i;
+  }
+  return -1;
+}
+
+function edgeWouldCross(aId, bId) {
+  const a = vertexById(aId);
+  const b = vertexById(bId);
+  if (!a || !b) return true;
+  for (const [cId, dId] of state.edges) {
+    if (cId === aId || cId === bId || dId === aId || dId === bId) continue;
+    const c = vertexById(cId);
+    const d = vertexById(dId);
+    if (!c || !d) continue;
+    if (segmentsIntersect(a, b, c, d)) return true;
+  }
+  for (const vertex of state.vertices) {
+    if (vertex.id === aId || vertex.id === bId) continue;
+    if (pointSegmentDistance(vertex, a, b) < 10) return true;
+  }
+  return false;
+}
+
+function addVertex(position) {
+  if (state.vertices.length >= 40) {
+    state.warning = "这个演示最多处理 40 个顶点。";
+    renderEditor();
+    return;
+  }
+  const x = clamp(position.x, 18, 602);
+  const y = clamp(position.y, 18, 602);
+  for (const vertex of state.vertices) {
+    if (Math.hypot(vertex.x - x, vertex.y - y) < VERTEX_RADIUS * 1.5) {
+      state.warning = "两个顶点离得太近了。";
+      renderEditor();
+      return;
+    }
+  }
+  state.vertices.push({ id: state.nextId++, x, y, ...makeVertexColor() });
+  state.selected = null;
+  state.warning = "";
+  updateAll();
+}
+
+function deleteVertex(id) {
+  state.vertices = state.vertices.filter((vertex) => vertex.id !== id);
+  state.edges = state.edges.filter(([a, b]) => a !== id && b !== id);
+  if (state.selected === id) state.selected = null;
+  state.warning = "";
+  updateAll();
+}
+
+function deleteEdge(index) {
+  if (index < 0 || index >= state.edges.length) return;
+  state.edges.splice(index, 1);
+  state.warning = "";
+  updateAll();
+}
+
+function addEdge(aId, bId) {
+  if (aId === bId) return false;
+  if (state.edges.some(([a, b]) => (a === aId && b === bId) || (a === bId && b === aId))) {
+    return false;
+  }
+  if (edgeWouldCross(aId, bId)) {
+    state.warning = "这条边会与已有的边相交。";
+    return false;
+  }
+  state.edges.push([aId, bId]);
+  state.warning = "";
+  return true;
+}
+
+function handleVertexClick(id) {
+  if (state.mode !== "add-edge") {
+    state.selected = null;
+    renderEditor();
+    return;
+  }
+  let addedEdge = false;
+  if (state.selected === null) {
+    state.selected = id;
+  } else if (state.selected === id) {
+    state.selected = null;
+  } else {
+    const first = state.selected;
+    if (addEdge(first, id)) {
+      state.selected = null;
+      addedEdge = true;
+    }
+  }
+  renderEditor();
+  if (addedEdge) computePacking();
+}
+
+function schedulePacking(delay) {
+  if (packingTimer !== null) clearTimeout(packingTimer);
+  packingTimer = setTimeout(() => {
+    packingTimer = null;
+    computePacking();
+  }, delay);
+}
+
+function updateAll() {
+  renderEditor();
+  computePacking();
+}
+
+/* ------------------------------------------------------------------ */
+/* 绘制编辑器                                                         */
+/* ------------------------------------------------------------------ */
+
+function svgElement(name, attributes) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const key in attributes) element.setAttribute(key, attributes[key]);
+  return element;
+}
+
+function renderEditor() {
+  const vertices = state.vertices;
+  const edges = state.edges;
+  const index = new Map(vertices.map((vertex, i) => [vertex.id, i]));
+  const positions = vertices.map((vertex) => ({ x: vertex.x, y: vertex.y }));
+  const indexedEdges = edges
+    .map(([a, b]) => [index.get(a), index.get(b)])
+    .filter(([a, b]) => a !== undefined && b !== undefined);
+  const bad = crossingEdgeIndices(positions, indexedEdges);
+
+  editorEdges.replaceChildren();
+  editorVertices.replaceChildren();
+
+  for (let i = 0; i < edges.length; i++) {
+    const [aId, bId] = edges[i];
+    const a = vertexById(aId);
+    const b = vertexById(bId);
+    if (!a || !b) continue;
+    const isBad = bad.has(i);
+    editorEdges.appendChild(
+      svgElement("line", {
+        x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+        stroke: isBad ? "#b4534b" : "#7b8486",
+        "stroke-width": isBad ? "2.6" : "2",
+        "stroke-linecap": "round",
+        "vector-effect": "non-scaling-stroke",
+      })
+    );
+  }
+
+  for (const vertex of vertices) {
+    const selected = state.selected === vertex.id;
+    const fill = vertex.color || "#ffffff";
+    const textColor = vertex.textColor || "#20272b";
+    editorVertices.appendChild(
+      svgElement("circle", {
+        cx: vertex.x,
+        cy: vertex.y,
+        r: VERTEX_RADIUS,
+        fill,
+        stroke: selected ? "#111827" : "#293235",
+        "stroke-width": selected ? "3.5" : "2",
+        "vector-effect": "non-scaling-stroke",
+        cursor: "grab",
+      })
+    );
+    const label = svgElement("text", {
+      x: vertex.x,
+      y: vertex.y,
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      "font-size": "18",
+      "font-family": "ui-sans-serif, system-ui, sans-serif",
+      "font-weight": "600",
+      fill: textColor,
+      "pointer-events": "none",
+    });
+    label.textContent = String(vertex.id);
+    editorVertices.appendChild(label);
+  }
+
+  if (vertices.length === 0) {
+    const hint = svgElement("text", {
+      x: 310, y: 310,
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      "font-size": "20",
+      fill: "#8a9090",
+    });
+    hint.textContent = "点击空白处添加第一个顶点";
+    editorVertices.appendChild(hint);
+  }
+
+  const selectedText =
+    state.selected !== null ? ` · 已选中 ${state.selected}` : "";
+  editorCount.textContent = `${vertices.length} 个顶点 · ${edges.length} 条边${selectedText}`;
+  if (state.warning) {
+    editorWarning.textContent = state.warning;
+  } else if (bad.size > 0) {
+    editorWarning.textContent = "有边相交";
+  } else {
+    editorWarning.textContent = "";
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 计算与绘制圆打包                                                   */
+/* ------------------------------------------------------------------ */
+
+function normalizePacking(result, count) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const center = result.centers[i];
+    const radius = result.radii[i];
+    minX = Math.min(minX, center.x - radius);
+    maxX = Math.max(maxX, center.x + radius);
+    minY = Math.min(minY, center.y - radius);
+    maxY = Math.max(maxY, center.y + radius);
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  let extent = 0;
+  const circles = [];
+  for (let i = 0; i < count; i++) {
+    const center = result.centers[i];
+    const radius = result.radii[i];
+    extent = Math.max(extent, Math.hypot(center.x - cx, center.y - cy) + radius);
+    circles.push({ x: center.x, y: center.y, r: radius });
+  }
+  const scale = 0.88 / Math.max(extent, 1e-9);
+  for (const circle of circles) {
+    circle.x = (circle.x - cx) * scale;
+    circle.y = (circle.y - cy) * scale;
+    circle.r *= scale;
+  }
+  return circles;
+}
+
+function computePacking() {
+  if (packingTimer !== null) {
+    clearTimeout(packingTimer);
+    packingTimer = null;
+  }
+  try {
+    const vertices = state.vertices;
+    const n = vertices.length;
+    if (n === 0) throw new Error("在左侧点击空白处添加顶点。");
+    if (n > 40) throw new Error("顶点太多了。这个演示最多处理 40 个顶点。");
+
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (Math.hypot(vertices[i].x - vertices[j].x, vertices[i].y - vertices[j].y) < 8) {
+          throw new Error("有两个顶点几乎重合，请把它们分开。");
+        }
+      }
+    }
+
+    const index = new Map(vertices.map((vertex, i) => [vertex.id, i]));
+    const positions = vertices.map((vertex) => ({ x: vertex.x, y: vertex.y }));
+    const edges = state.edges
+      .map(([a, b]) => [index.get(a), index.get(b)])
+      .filter(([a, b]) => a !== undefined && b !== undefined);
+
+    let result;
+    if (n === 1) {
+      result = {
+        radii: [0.9],
+        centers: [{ x: 0, y: 0 }],
+        residual: 0,
+      };
+    } else if (n === 2) {
+      if (edges.length !== 1) throw new Error("两个顶点需要一条边才连通。");
+      result = {
+        radii: [0.45, 0.45],
+        centers: [{ x: -0.45, y: 0 }, { x: 0.45, y: 0 }],
+        residual: 0,
+      };
+    } else if (n === 3) {
+      if (edges.length === 2) {
+        const deg = [0, 0, 0];
+        for (const [a, b] of edges) { deg[a]++; deg[b]++; }
+        const middle = deg.indexOf(2);
+        const leaves = [0, 1, 2].filter((v) => v !== middle);
+        const centers = new Array(3);
+        const radii = new Array(3).fill(0.3);
+        centers[middle] = { x: 0, y: 0 };
+        centers[leaves[0]] = { x: -0.6, y: 0 };
+        centers[leaves[1]] = { x: 0.6, y: 0 };
+        result = { radii, centers, residual: 0 };
+      } else if (edges.length === 3) {
+        result = packGraph(positions, edges, n);
+      } else {
+        throw new Error("三个顶点需要连成一条链或一个三角形。");
+      }
+    } else {
+      if (crossingEdgeIndices(positions, edges).size > 0) {
+        throw new Error("有两条边相交，或者有顶点落在一条边上。请移动顶点，或删除交叉的边。");
+      }
+      const rot = buildRotation(positions, edges);
+      if (!isConnected(rot)) throw new Error("图需要连通。");
+      if (!isTwoConnected(rot)) {
+        throw new Error("当前版本要求图是 2-连通的：每个顶点都应当有两条通往其余部分的独立路径。请删除悬挂边或桥。");
+      }
+      result = packGraph(positions, edges, n);
+    }
+
+    const circles = normalizePacking(result, n);
+    state.packing = {
+      circles,
+      edges,
+      colors: vertices.map((vertex) => vertex.color),
+      textColors: vertices.map((vertex) => vertex.textColor),
+      ids: vertices.map((vertex) => vertex.id),
+      residual: result.residual,
+    };
+    state.mobius = { re: 0, im: 0 };
+    updateMobiusDot();
+    packingMessage.classList.add("hidden");
+    mobiusPad.classList.remove("disabled");
+    renderPacking();
+  } catch (error) {
+    state.packing = null;
+    messageText.textContent = error.message || String(error);
+    packingMessage.classList.remove("hidden");
+    packingStatus.textContent = "—";
+    mobiusPad.classList.add("disabled");
+    packingEdges.replaceChildren();
+    packingCircles.replaceChildren();
+    packingLabels.replaceChildren();
+  }
+}
+
+function renderPacking() {
+  packingEdges.replaceChildren();
+  packingCircles.replaceChildren();
+  packingLabels.replaceChildren();
+  if (!state.packing) return;
+
+  const { circles, edges, colors, textColors, ids } = state.packing;
+  const transformed = circles.map((circle) => transformCircle(circle, state.mobius));
+
+  if (state.showEdges) {
+    for (const [u, v] of edges) {
+      const a = transformed[u];
+      const b = transformed[v];
+      if (!a || !b) continue;
+      packingEdges.appendChild(
+        svgElement("line", {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          stroke: "#ffffff", "stroke-width": "4",
+          "stroke-opacity": "0.62", "stroke-linecap": "round",
+          "vector-effect": "non-scaling-stroke",
+        })
+      );
+      packingEdges.appendChild(
+        svgElement("line", {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          stroke: "#111827", "stroke-width": "1.9",
+          "stroke-opacity": "0.9", "stroke-linecap": "round",
+          "vector-effect": "non-scaling-stroke",
+        })
+      );
+    }
+  }
+
+  transformed.forEach((circle, i) => {
+    if (!circle) return;
+    packingCircles.appendChild(
+      svgElement("circle", {
+        cx: circle.x, cy: circle.y, r: circle.r,
+        fill: colors[i] || "#b7c9d6",
+        "fill-opacity": "0.9",
+        stroke: "#1f2937", "stroke-width": "1.1",
+        "vector-effect": "non-scaling-stroke",
+      })
+    );
+  });
+
+  if (state.showLabels) {
+    transformed.forEach((circle, i) => {
+      if (!circle) return;
+      const label = svgElement("text", {
+        x: circle.x, y: circle.y,
+        "text-anchor": "middle", "dominant-baseline": "central",
+        "font-size": "0.064",
+        "font-family": "ui-sans-serif, system-ui, sans-serif",
+        "font-weight": "600",
+        fill: textColors[i] || "#111827",
+      });
+      label.textContent = String(ids[i]);
+      packingLabels.appendChild(label);
+    });
+  }
+
+  const residual = Number.isFinite(state.packing.residual)
+    ? state.packing.residual.toExponential(1)
+    : "0";
+  packingStatus.textContent = `${circles.length} 个圆 · ${edges.length} 条边 · 残差 ${residual}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 编辑器交互                                                         */
+/* ------------------------------------------------------------------ */
+
+editorSvg.addEventListener("contextmenu", (event) => event.preventDefault());
+
+editorSvg.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  const position = toSvg(event);
+
+  if (event.button === 2) {
+    const vertex = vertexAt(position);
+    if (vertex) {
+      deleteVertex(vertex.id);
+      return;
+    }
+    const edgeIndex = edgeAt(position);
+    if (edgeIndex >= 0) deleteEdge(edgeIndex);
+    return;
+  }
+
+  if (state.mode === "erase") {
+    const vertex = vertexAt(position);
+    if (vertex) {
+      deleteVertex(vertex.id);
+      return;
+    }
+    const edgeIndex = edgeAt(position);
+    if (edgeIndex >= 0) deleteEdge(edgeIndex);
+    return;
+  }
+
+  const vertex = vertexAt(position);
+  if (vertex) {
+    state.drag = {
+      id: vertex.id,
+      dx: vertex.x - position.x,
+      dy: vertex.y - position.y,
+      moved: false,
+    };
+    editorSvg.setPointerCapture(event.pointerId);
+    return;
+  }
+
+  if (state.mode === "add-point") {
+    if (edgeAt(position) >= 0) return;
+    addVertex(position);
+    return;
+  }
+
+  if (state.mode === "add-edge") {
+    state.selected = null;
+    renderEditor();
+  }
+});
+
+editorSvg.addEventListener("pointermove", (event) => {
+  const position = toSvg(event);
+  if (state.drag) {
+    const vertex = vertexById(state.drag.id);
+    if (!vertex) return;
+    const x = clamp(position.x + state.drag.dx, 18, 602);
+    const y = clamp(position.y + state.drag.dy, 18, 602);
+    if (Math.hypot(x - vertex.x, y - vertex.y) > 0.5) {
+      vertex.x = x;
+      vertex.y = y;
+      state.drag.moved = true;
+      renderEditor();
+      schedulePacking(55);
+    }
+    editorSvg.style.cursor = "grabbing";
+    return;
+  }
+  const onVertex = vertexAt(position);
+  const onEdge = edgeAt(position) >= 0;
+  if (state.mode === "erase") {
+    editorSvg.style.cursor = onVertex || onEdge ? "pointer" : "default";
+  } else if (state.mode === "add-edge") {
+    editorSvg.style.cursor = onVertex ? "pointer" : "crosshair";
+  } else {
+    editorSvg.style.cursor = onVertex ? "grab" : onEdge ? "default" : "crosshair";
+  }
+});
+
+editorSvg.addEventListener("pointerup", (event) => {
+  if (!state.drag) return;
+  const drag = state.drag;
+  state.drag = null;
+  editorSvg.style.cursor = state.mode === "erase" ? "default" : "crosshair";
+  if (drag.moved) {
+    computePacking();
+  } else {
+    handleVertexClick(drag.id);
+  }
+});
+
+editorSvg.addEventListener("pointercancel", () => {
+  state.drag = null;
+  editorSvg.style.cursor = state.mode === "erase" ? "default" : "crosshair";
+});
+
+clearButton.addEventListener("click", () => {
+  state.vertices = [];
+  state.edges = [];
+  state.selected = null;
+  state.nextId = 0;
+  state.warning = "";
+  state.colorSeed = Math.random() * 360;
+  state.colorIndex = 0;
+  setMode("add-point");
+  updateAll();
+});
+
+/* ------------------------------------------------------------------ */
+/* Möbius 变换                                                        */
+/* ------------------------------------------------------------------ */
+
+function updateMobiusDot() {
+  const x = 50 + (state.mobius.re / PAD_LIMIT) * 50;
+  const y = 50 + (state.mobius.im / PAD_LIMIT) * 50;
+  mobiusDot.style.left = `${x}%`;
+  mobiusDot.style.top = `${y}%`;
+}
+
+function setMobiusFromPointer(event) {
+  if (!state.packing) return;
+  const rect = mobiusPad.getBoundingClientRect();
+  const x = (event.clientX - rect.left - rect.width / 2) / (rect.width / 2);
+  const y = (event.clientY - rect.top - rect.height / 2) / (rect.height / 2);
+  let re = x * PAD_LIMIT;
+  let im = y * PAD_LIMIT;
+  const length = Math.hypot(re, im);
+  if (length > PAD_LIMIT) {
+    re *= PAD_LIMIT / length;
+    im *= PAD_LIMIT / length;
+  }
+  state.mobius = { re, im };
+  updateMobiusDot();
+  renderPacking();
+}
+
+mobiusPad.addEventListener("pointerdown", (event) => {
+  mobiusPad.setPointerCapture(event.pointerId);
+  setMobiusFromPointer(event);
+});
+mobiusPad.addEventListener("pointermove", (event) => {
+  if (event.buttons) setMobiusFromPointer(event);
+});
+mobiusPad.addEventListener("pointerup", (event) => {
+  if (mobiusPad.hasPointerCapture(event.pointerId)) {
+    mobiusPad.releasePointerCapture(event.pointerId);
+  }
+});
+mobiusReset.addEventListener("click", () => {
+  state.mobius = { re: 0, im: 0 };
+  updateMobiusDot();
+  renderPacking();
+});
+
+showEdges.addEventListener("change", () => {
+  state.showEdges = showEdges.checked;
+  renderPacking();
+});
+showLabels.addEventListener("change", () => {
+  state.showLabels = showLabels.checked;
+  renderPacking();
+});
+
+/* ------------------------------------------------------------------ */
+/* 初始化                                                             */
+/* ------------------------------------------------------------------ */
+
+setMode("add-point");
+computePacking();
+</script>
+</body>
+</html>
