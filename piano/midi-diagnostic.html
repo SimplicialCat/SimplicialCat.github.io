@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI 诊断</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
+    body { margin: 0; padding: 24px; background: #101216; color: #e8eaed; }
+    h1 { font-size: 24px; margin: 0 0 18px; }
+    pre { padding: 14px; background: #16191f; border: 1px solid #2b303a; white-space: pre-wrap; word-break: break-word; }
+    #devices { display: grid; gap: 7px; margin: 14px 0; }
+    button { padding: 8px 12px; background: #1c2027; color: #e8eaed; border: 1px solid #2b303a; font: inherit; font-size: 13px; text-align: left; }
+    button:hover { border-color: #495260; }
+    #log { min-height: 60px; }
+  </style>
+</head>
+<body>
+  <h1>MIDI 诊断</h1>
+  <pre id="report">正在检查...</pre>
+  <div id="devices"></div>
+  <pre id="log">点击上面的设备，然后按下琴键，这里会显示收到的消息。</pre>
+  <button id="retry">重新检查</button>
+  <script>
+    const report = document.getElementById("report");
+    const devices = document.getElementById("devices");
+    const log = document.getElementById("log");
+    let active = null;
+    let count = 0;
+
+    function describe(port) {
+      return `${port.name} | state=${port.state} connection=${port.connection}`;
+    }
+
+    async function check() {
+      report.textContent = "正在检查...";
+      devices.textContent = "";
+      log.textContent = "点击上面的设备，然后按下琴键，这里会显示收到的消息。";
+      count = 0;
+
+      const lines = [
+        `页面地址：${location.href}`,
+        `安全上下文：${window.isSecureContext}`,
+        `浏览器：${navigator.userAgent}`
+      ];
+
+      if (!navigator.requestMIDIAccess) {
+        report.textContent = lines.join("\n") + "\n浏览器不支持 Web MIDI";
+        return;
+      }
+
+      if (navigator.permissions?.query) {
+        try {
+          const permission = await navigator.permissions.query({ name: "midi", sysex: false });
+          lines.push(`MIDI 权限：${permission.state}`);
+        } catch (error) {
+          lines.push(`MIDI 权限：无法读取（${error.message}）`);
+        }
+      }
+
+      let access;
+      try {
+        access = await navigator.requestMIDIAccess({ sysex: false });
+      } catch (error) {
+        lines.push(`Web MIDI 请求失败：${error.name}: ${error.message}`);
+        report.textContent = lines.join("\n");
+        return;
+      }
+
+      const inputs = Array.from(access.inputs.values());
+      const outputs = Array.from(access.outputs.values());
+      lines.push(`输入设备：${inputs.length}`, `输出设备：${outputs.length}`);
+      inputs.forEach(device => lines.push(`输入 ${describe(device)}`));
+      outputs.forEach(device => lines.push(`输出 ${describe(device)}`));
+      report.textContent = lines.join("\n");
+
+      if (!inputs.length) {
+        devices.textContent = "没有输入设备";
+        return;
+      }
+
+      for (const port of inputs) {
+        const button = document.createElement("button");
+        button.textContent = `${port.name}｜${port.state}`;
+        button.addEventListener("click", () => monitor(port));
+        devices.append(button);
+      }
+    }
+
+    async function monitor(port) {
+      if (active) active.onmidimessage = null;
+      active = port;
+      count = 0;
+      await port.open().catch(() => {});
+      port.onmidimessage = event => {
+        count += 1;
+        const bytes = Array.from(event.data).map(value => value.toString(16).padStart(2, "0")).join(" ");
+        const history = log.textContent.split("\n").slice(0, 20);
+        log.textContent = `第 ${count} 条消息：${bytes}\n` + history.join("\n");
+      };
+      log.textContent = `正在监听：${port.name}\n请按几个键。`;
+    }
+
+    document.getElementById("retry").addEventListener("click", check);
+    check();
+  </script>
+</body>
+</html>

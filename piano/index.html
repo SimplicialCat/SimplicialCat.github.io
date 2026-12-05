@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI 卷帘</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">MIDI 卷帘</div>
+
+    <div class="group">
+      <button id="tool-select" class="tool active" title="选择工具">选择</button>
+      <button id="tool-draw" class="tool" title="绘制工具">绘制</button>
+      <button id="btn-add-section" title="在光标处插入分节旗子">分节</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-record" class="tool" title="等待 MIDI 输入后开始录音">录音</button>
+      <button id="btn-play" class="tool" title="播放 / 停止">播放</button>
+      <button id="btn-metronome" class="tool" title="节拍器">节拍器</button>
+      <button id="btn-pedal" title="在光标处添加踏板信号">添加踏板</button>
+      <label class="pedal-option"><input id="pedal-selectable" type="checkbox" checked> 踏板可选</label>
+      <button id="btn-midi" class="tool" title="连接 MIDI 设备">MIDI</button>
+      <select id="midi-device" class="midi-device" title="选择 MIDI 输入设备">
+        <option value="">未连接</option>
+      </select>
+    </div>
+
+    <div class="group fields">
+      <span id="section-label" class="section-label hidden"></span>
+      <label>BPM <input id="bpm" type="number" min="20" max="333" step="1" value="120"></label>
+      <label>拍/小节 <input id="beats-per-bar" type="number" min="1" max="16" step="1" value="4"></label>
+      <label>网格
+        <select id="grid-division">
+          <option value="2">1/2</option>
+          <option value="4" selected>1/4</option>
+          <option value="8">1/8</option>
+        </select>
+      </label>
+      <label for=volume>音量
+        <input id=volume type=range min=0 max=300 step=5 value=200>
+        <span id=volume-value>200%</span>
+      </label>
+    </div>
+
+    <div class="group">
+      <button id="btn-align-selected" title="对齐选中音符">对齐选中</button>
+      <button id="btn-align-all" title="对齐所有音符">对齐全部</button>
+      <button id="btn-align-section" title="对齐光标所在节的音符">对齐本节</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-velocity-down" title="降低选中音符的力度，按住连续调整">力度 −</button>
+      <button id="btn-velocity-up" title="提高选中音符的力度，按住连续调整">力度 +</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-select-before">选光标前</button>
+      <button id="btn-select-after">选光标后</button>
+      <button id="btn-select-all">全选</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-undo" title="撤销">撤销</button>
+      <button id="btn-redo" title="重做">重做</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-save-json">保存 JSON</button>
+      <button id="btn-open-json">打开 JSON</button>
+      <button id="btn-export-midi">导出 MIDI</button>
+      <button id="btn-export-mp3" title="导出为 MP3 音频">导出 MP3</button>
+      <button id="btn-import-midi">导入 MIDI</button>
+    </div>
+
+    <input id="file-input" type="file" accept=".json,.mid,.midi" hidden>
+    <div id="status" class="status">就绪</div>
+  </header>
+
+  <main class="workspace">
+    <div class="corner"></div>
+    <div class="time-ruler-wrap">
+      <canvas id="time-ruler"></canvas>
+    </div>
+    <div class="keyboard-wrap">
+      <canvas id="keyboard"></canvas>
+    </div>
+    <div class="roll-wrap">
+      <canvas id="roll"></canvas>
+      <div id="time-zoom-control" title="拖动调整时间缩放">
+        <button id="time-zoom-out" type="button" title="缩小">−</button>
+        <div id="time-zoom-track"><div id="time-zoom-thumb"></div></div>
+        <button id="time-zoom-in" type="button" title="放大">+</button>
+      </div>
+      <div id="context-menu" class="context-menu hidden">
+        <button data-action="align-section" class="section-action">对齐本节</button>
+        <button data-action="delete-section" class="section-action">删除分节</button>
+        <button data-action="duplicate" class="note-action">拖动复制提示</button>
+        <button data-action="delete" class="note-action">删除</button>
+        <button data-action="delete-pedal" class="note-action">删除踏板信号</button>
+      </div>
+      <div id="midi-track-modal" class="modal hidden">
+        <div class="modal-card">
+          <h2>选择要导入的音符轨</h2>
+          <div id="midi-track-list"></div>
+          <div class="modal-actions">
+            <button id="midi-track-cancel">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="view-scroll-bar" title="拖动调整视窗位置">
+      <div id="view-scroll-thumb"></div>
+    </div>
+  </main>
+
+  <script src="vendor/lame.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

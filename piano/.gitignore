@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+edge-*
+ui-check.png
+interaction-ui-check.png
+beat-grid-check.png
+time-model-check.png
+.DS_Store
+Thumbs.db

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang=zh-CN>
+<head>
+  <meta charset=utf-8>
+  <meta name=viewport content=width=device-width, initial-scale=1>
+  <title>音频延迟诊断</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #101216; color: #e8eaed; font-family: Segoe UI, Microsoft YaHei, sans-serif; }
+    pre { padding: 14px; background: #16191f; border: 1px solid #2b303a; white-space: pre-wrap; word-break: break-word; }
+    button { margin-right: 8px; }
+  </style>
+</head>
+<body>
+  <h1>音频延迟诊断</h1>
+  <button id=start>启动音频诊断</button>
+  <pre id=report>尚未启动。</pre>
+  <script>
+    let audio = null;
+    function seconds(value) {
+      return Number.isFinite(value) ? (value * 1000).toFixed(1) + ' ms' : '不支持';
+    }
+    function update() {
+      const timestamp = audio.getOutputTimestamp ? audio.getOutputTimestamp() : null;
+      const lines = [
+        '状态：' + audio.state,
+        '采样率：' + audio.sampleRate + ' Hz',
+        'latencyHint：' + audio.latencyHint,
+        'baseLatency：' + seconds(audio.baseLatency),
+        'outputLatency：' + seconds(audio.outputLatency),
+        '渲染块：' + seconds(128 / audio.sampleRate),
+        'currentTime：' + audio.currentTime.toFixed(6) + ' s'
+      ];
+      if (timestamp) {
+        lines.push('输出时间戳 contextTime：' + timestamp.contextTime.toFixed(6) + ' s');
+        lines.push('输出时间戳 performanceTime：' + timestamp.performanceTime.toFixed(2) + ' ms');
+      }
+      if (Number.isFinite(audio.outputLatency) && audio.outputLatency > 0.03) {
+        lines.push('提示：outputLatency 偏高，浏览器/声卡输出缓冲可能是主要延迟来源。');
+      }
+      document.getElementById('report').textContent = lines.join('\n');
+    }
+    document.getElementById('start').addEventListener('click', async () => {
+      audio = new AudioContext({ latencyHint: 0 });
+      await audio.resume();
+      setInterval(update, 250);
+      update();
+    });
+  </script>
+</body>
+</html>
