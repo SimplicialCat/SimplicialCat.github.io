@@ -17,6 +17,11 @@ const PIANO_SAMPLE_START = 21;
 const PIANO_SAMPLE_STEP = 3;
 const PIANO_SAMPLE_COUNT = 30;
 const STORAGE_KEY = "midi-roll-project";
+const FILE_DB_NAME = "midi-roll-files";
+const FILE_DB_VERSION = 1;
+const FILE_STORE = "projects";
+const CURRENT_FILE_KEY = "midi-roll-current-file";
+const DRAFT_KEY = "midi-roll-draft";
 const NOTE_MIN = 21;
 const NOTE_MAX = 108;
 const THEME_COLOR = "#4cc2ff";
@@ -39,6 +44,11 @@ const state = {
   selectedSectionId: null,
   hoverSectionId: null,
   shownSectionIndex: 0,
+  currentFileId: null,
+  currentFileName: "",
+  currentFileCreatedAt: 0,
+  fileSavedAt: 0,
+  fileDirty: false,
   pedalSelectable: true,
   volume: 2,
   tool: "select",
@@ -116,6 +126,17 @@ const ui = {
   trackModal: document.getElementById("midi-track-modal"),
   trackList: document.getElementById("midi-track-list"),
   trackCancel: document.getElementById("midi-track-cancel"),
+  filesBtn: document.getElementById("btn-files"),
+  fileModal: document.getElementById("file-modal"),
+  fileName: document.getElementById("file-name"),
+  fileStatus: document.getElementById("file-status"),
+  fileList: document.getElementById("file-list"),
+  fileNew: document.getElementById("file-new"),
+  fileSave: document.getElementById("file-save"),
+  fileSaveAs: document.getElementById("file-save-as"),
+  fileDelete: document.getElementById("file-delete"),
+  fileExport: document.getElementById("file-export"),
+  fileClose: document.getElementById("file-close"),
   scrollBar: document.getElementById("view-scroll-bar"),
   scrollThumb: document.getElementById("view-scroll-thumb"),
   zoomControl: document.getElementById("time-zoom-control"),
@@ -857,9 +878,8 @@ function pointerDown(event) {
   }
 
   if (event.button !== 0 && event.button !== 2) return;
-  const target = noteAt(point.x, point.y);
+  let target = noteAt(point.x, point.y);
   const pedalHit = state.tool === "select" ? pedalAt(point) : null;
-
   if (event.button === 0 && state.tool === "select" && nearSelectionScaleHandle(point)) {
     const bounds = selectionBounds();
     state.interaction = {
@@ -912,7 +932,7 @@ function pointerDown(event) {
   }
 
   hideContextMenu();
-  const isResize = target && state.tool === "select" &&
+  let isResize = target && state.tool === "select" &&
     point.x > xOfTick(target.start) + Math.max(3, target.dur * state.view.pxPerSecond / TIME_UNITS_PER_SECOND) - 6;
 
   if (state.tool === "draw") {
@@ -941,8 +961,14 @@ function pointerDown(event) {
     let operationPedals;
     let undoPushed;
     if (event.altKey) {
-      undoPushed = false;
-      const clones = selectedNotes().map(note => ({
+      if (!state.selected.has(target.id)) {
+        selectOnly(target);
+      }
+      pushUndo();
+      undoPushed = true;
+      isResize = false;
+      const originals = selectedNotes();
+      const clones = originals.map(note => ({
         ...note,
         id: uid(),
         warning: false
@@ -957,7 +983,8 @@ function pointerDown(event) {
       state.selectedPedals = new Set(pedalClones.map(pedal => pedal.id));
       operationNotes = clones;
       operationPedals = pedalClones;
-      target = clones.find(note => note.id === target.id) || clones[0];
+      target = clones[originals.indexOf(target)] || clones[0];
+      if (!target) return;
     } else {
       if (!state.selected.has(target.id)) {
         if (!event.shiftKey) {
@@ -2379,15 +2406,476 @@ function normalizeProject(data) {
 }
 
 let saveTimer = null;
+let fileDb = null;
+let fileSaveChain = Promise.resolve();
+let fileListRequest = 0;
+
+function newFileId() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID();
+  }
+  return `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function blankProjectData() {
+  return {
+    format: "midi-roll-project",
+    version: 4,
+    bpm: 120,
+    beatsPerBar: 4,
+    gridDivision: 4,
+    volume: 2,
+    pedalSelectable: true,
+    nextId: 2,
+    sections: [{ id: 1, lengthTicks: 0, bpm: 120, beatsPerBar: 4 }],
+    notes: [],
+    pedals: []
+  };
+}
+
+function formatFileTime(timestamp) {
+  if (!timestamp) return "";
+  return new Date(timestamp).toLocaleString("zh-CN", { hour12: false });
+}
+
+function readDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    return draft && typeof draft === "object" ? draft : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function writeDraft() {
+  if (!state.currentFileId) return;
+  try {
+    const data = serializeProject();
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      fileId: state.currentFileId,
+      savedAt: Date.now(),
+      project: data
+    }));
+  } catch (error) {
+    // 草稿写入失败不影响当前编辑.
+  }
+}
+
+function setFileStatus(text) {
+  if (ui.fileStatus) ui.fileStatus.textContent = text;
+}
+
+function updateFileNameInput(force = false) {
+  if (!ui.fileName) return;
+  if (force || document.activeElement !== ui.fileName) {
+    ui.fileName.value = state.currentFileName || "";
+  }
+}
+
+function openFileDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const request = indexedDB.open(FILE_DB_NAME, FILE_DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(FILE_STORE)) {
+        db.createObjectStore(FILE_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => {
+      fileDb = request.result;
+      resolve(fileDb);
+    };
+    request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+  });
+}
+
+function dbGet(id) {
+  return new Promise((resolve, reject) => {
+    const tx = fileDb.transaction(FILE_STORE, "readonly");
+    const request = tx.objectStore(FILE_STORE).get(id);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function dbGetAll() {
+  return new Promise((resolve, reject) => {
+    const tx = fileDb.transaction(FILE_STORE, "readonly");
+    const request = tx.objectStore(FILE_STORE).getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function dbPut(record) {
+  return new Promise((resolve, reject) => {
+    const tx = fileDb.transaction(FILE_STORE, "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.objectStore(FILE_STORE).put(record);
+  });
+}
+
+function dbDelete(id) {
+  return new Promise((resolve, reject) => {
+    const tx = fileDb.transaction(FILE_STORE, "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.objectStore(FILE_STORE).delete(id);
+  });
+}
+
+async function uniqueFileName(base) {
+  const clean = String(base || "").trim() || "未命名项目";
+  if (!fileDb) return clean;
+  const records = await dbGetAll();
+  const names = new Set(records.map(record => record.name));
+  if (!names.has(clean)) return clean;
+  let index = 2;
+  while (names.has(`${clean} ${index}`)) index++;
+  return `${clean} ${index}`;
+}
+
+async function createFileRecord(data, name) {
+  const now = Date.now();
+  const record = {
+    id: newFileId(),
+    name,
+    createdAt: now,
+    updatedAt: now,
+    data
+  };
+  await dbPut(record);
+  return record;
+}
+
+function setCurrentFileRecord(record, dirty = false) {
+  state.currentFileId = record.id;
+  state.currentFileName = record.name || "未命名项目";
+  state.currentFileCreatedAt = record.createdAt || Date.now();
+  state.fileSavedAt = record.updatedAt || Date.now();
+  state.fileDirty = dirty;
+  try {
+    localStorage.setItem(CURRENT_FILE_KEY, record.id);
+  } catch (error) {
+    // 当前文件标识写入失败不影响本次会话.
+  }
+  updateFileNameInput(true);
+  setFileStatus(dirty
+    ? "未保存"
+    : (state.fileSavedAt ? `已保存 ${formatFileTime(state.fileSavedAt)}` : ""));
+}
+
+function applyFileRecord(record, dirty = false, closeModal = true) {
+  if (state.running) stopPlayback();
+  setCurrentFileRecord(record, dirty);
+  normalizeProject(record.data || blankProjectData());
+  state.cursor = 0;
+  state.view.scrollTick = 0;
+  state.view.follow = false;
+  state.undoStack.length = 0;
+  state.redoStack.length = 0;
+  syncProjectControls();
+  updateFileNameInput(true);
+  if (dirty) scheduleSave();
+  if (closeModal) closeFileModal();
+}
+
+function persistCurrentFile(manual = false) {
+  if (!fileDb || !state.currentFileId) return Promise.resolve(false);
+  const data = serializeProject();
+  const dataJson = JSON.stringify(data);
+  const id = state.currentFileId;
+  const record = {
+    id,
+    name: state.currentFileName || "未命名项目",
+    createdAt: state.currentFileCreatedAt || Date.now(),
+    updatedAt: Date.now(),
+    data
+  };
+  setFileStatus("保存中…");
+
+  const run = async () => {
+    try {
+      await dbPut(record);
+      if (state.currentFileId === id) {
+        state.fileSavedAt = record.updatedAt;
+        if (JSON.stringify(serializeProject()) === dataJson) {
+          state.fileDirty = false;
+          writeDraft();
+          setFileStatus(`已保存 ${formatFileTime(record.updatedAt)}`);
+        } else {
+          setFileStatus("未保存");
+        }
+      }
+      if (manual) setStatus("已保存到浏览器");
+      if (ui.fileModal && !ui.fileModal.classList.contains("hidden")) refreshFileList();
+      return true;
+    } catch (error) {
+      setFileStatus("保存失败");
+      if (manual) setStatus("浏览器存储保存失败");
+      return false;
+    }
+  };
+
+  fileSaveChain = fileSaveChain.then(run, run);
+  return fileSaveChain;
+}
+
 function scheduleSave() {
+  state.fileDirty = true;
+  setFileStatus("未保存");
   clearTimeout(saveTimer);
+  if (!fileDb || !state.currentFileId) {
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeProject()));
+      } catch (error) {
+        setStatus("本地自动保存失败");
+      }
+    }, 400);
+    return;
+  }
   saveTimer = setTimeout(() => {
+    saveTimer = null;
+    writeDraft();
+    persistCurrentFile(false);
+  }, 400);
+}
+
+async function saveCurrentFileNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!fileDb) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeProject()));
+      setStatus("已保存到浏览器本地");
     } catch (error) {
-      setStatus("本地自动保存失败");
+      setStatus("保存失败");
     }
-  }, 400);
+    return;
+  }
+  if (!state.currentFileId) {
+    const record = await createFileRecord(serializeProject(), "未命名项目");
+    setCurrentFileRecord(record, false);
+    setStatus("已保存到浏览器");
+    return;
+  }
+  writeDraft();
+  await persistCurrentFile(true);
+}
+
+async function refreshFileList() {
+  if (!ui.fileList) return;
+  if (!fileDb) {
+    ui.fileList.innerHTML = '<div class="file-empty">浏览器文件存储不可用</div>';
+    return;
+  }
+  const requestId = ++fileListRequest;
+  try {
+    const records = (await dbGetAll()).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (requestId !== fileListRequest) return;
+    ui.fileList.innerHTML = "";
+    if (!records.length) {
+      ui.fileList.innerHTML = '<div class="file-empty">还没有保存的文件</div>';
+      return;
+    }
+    for (const record of records) {
+      const item = document.createElement("div");
+      item.className = "file-item" + (record.id === state.currentFileId ? " current" : "");
+
+      const openButton = document.createElement("button");
+      openButton.type = "button";
+      openButton.className = "file-open";
+      const name = document.createElement("span");
+      name.className = "file-item-name";
+      name.textContent = record.name || "未命名项目";
+      const meta = document.createElement("span");
+      meta.className = "file-item-meta";
+      const count = Array.isArray(record.data && record.data.notes) ? record.data.notes.length : 0;
+      meta.textContent = `${formatFileTime(record.updatedAt)} · ${count} 个音符`;
+      openButton.append(name, meta);
+      openButton.addEventListener("click", () => openBrowserFile(record.id));
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "file-item-delete";
+      deleteButton.textContent = "删除";
+      deleteButton.addEventListener("click", event => {
+        event.stopPropagation();
+        deleteFile(record.id);
+      });
+
+      item.append(openButton, deleteButton);
+      ui.fileList.appendChild(item);
+    }
+  } catch (error) {
+    ui.fileList.innerHTML = '<div class="file-empty">读取文件列表失败</div>';
+  }
+}
+
+function openFileModal() {
+  if (!ui.fileModal) return;
+  ui.fileModal.classList.remove("hidden");
+  updateFileNameInput(true);
+  setFileStatus(!fileDb
+    ? "浏览器文件存储不可用"
+    : (state.fileDirty
+      ? "未保存"
+      : (state.fileSavedAt ? `已保存 ${formatFileTime(state.fileSavedAt)}` : "")));
+  refreshFileList();
+}
+
+function closeFileModal() {
+  if (ui.fileModal) ui.fileModal.classList.add("hidden");
+}
+
+async function openBrowserFile(id) {
+  if (!fileDb) return;
+  const record = await dbGet(id);
+  if (!record) return;
+  applyFileRecord(record, false, true);
+  setStatus(`已打开 ${record.name}`);
+}
+
+async function createNewFile(name = "未命名项目") {
+  if (!fileDb) {
+    setStatus("浏览器文件存储不可用");
+    return;
+  }
+  const unique = await uniqueFileName(name);
+  const record = await createFileRecord(blankProjectData(), unique);
+  applyFileRecord(record, false, false);
+  if (ui.fileName) {
+    ui.fileName.focus();
+    ui.fileName.select();
+  }
+  refreshFileList();
+  setStatus(`已新建 ${unique}`);
+}
+
+async function saveAsFile() {
+  if (!fileDb) {
+    setStatus("浏览器文件存储不可用");
+    return;
+  }
+  if (!state.currentFileId) return;
+  const name = await uniqueFileName(`${state.currentFileName || "未命名项目"} 副本`);
+  const record = await createFileRecord(serializeProject(), name);
+  applyFileRecord(record, false, false);
+  if (ui.fileName) {
+    ui.fileName.focus();
+    ui.fileName.select();
+  }
+  refreshFileList();
+  setStatus(`已另存为 ${name}`);
+}
+
+async function renameCurrentFile(name) {
+  if (!fileDb) {
+    setStatus("浏览器文件存储不可用");
+    return;
+  }
+  if (!state.currentFileId) return;
+  const trimmed = String(name || "").trim().slice(0, 80);
+  if (!trimmed) {
+    updateFileNameInput(true);
+    return;
+  }
+  if (trimmed === state.currentFileName) {
+    updateFileNameInput(true);
+    return;
+  }
+  state.currentFileName = trimmed;
+  await persistCurrentFile(true);
+  setStatus(`文件名已改为 ${trimmed}`);
+}
+
+async function deleteFile(id) {
+  if (!fileDb) {
+    setStatus("浏览器文件存储不可用");
+    return;
+  }
+  const record = await dbGet(id);
+  if (!record) return;
+  if (!confirm(`删除文件“${record.name || "未命名项目"}”？此操作无法撤销。`)) return;
+  await dbDelete(id);
+  if (state.currentFileId === id) {
+    const records = (await dbGetAll()).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (records.length) {
+      applyFileRecord(records[0], false, false);
+    } else {
+      const blank = await createFileRecord(blankProjectData(), "未命名项目");
+      applyFileRecord(blank, false, false);
+    }
+  }
+  refreshFileList();
+  setStatus("文件已删除");
+}
+
+async function initializeFileStorage() {
+  try {
+    await openFileDb();
+  } catch (error) {
+    fileDb = null;
+  }
+
+  if (!fileDb) {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) normalizeProject(JSON.parse(saved));
+    } catch (error) {
+      // 读取旧版单文件失败时保持空白项目.
+    }
+    setStatus("浏览器文件存储不可用，已退回单文件保存");
+    return;
+  }
+
+  let record = null;
+  try {
+    const storedId = localStorage.getItem(CURRENT_FILE_KEY);
+    if (storedId) record = await dbGet(storedId);
+    if (!record) {
+      const records = (await dbGetAll()).sort((a, b) => b.updatedAt - a.updatedAt);
+      record = records[0] || null;
+    }
+    if (!record) {
+      let data = blankProjectData();
+      try {
+        const legacy = localStorage.getItem(STORAGE_KEY);
+        if (legacy) data = JSON.parse(legacy);
+      } catch (error) {
+        // 旧版项目无法解析时使用空白项目.
+      }
+      record = await createFileRecord(data, "未命名项目");
+    }
+  } catch (error) {
+    const recordFallback = await createFileRecord(blankProjectData(), "未命名项目");
+    record = recordFallback;
+  }
+
+  const draft = readDraft();
+  let usedDraft = false;
+  if (draft && draft.fileId === record.id && draft.savedAt > (record.updatedAt || 0)) {
+    try {
+      if (JSON.stringify(draft.project) !== JSON.stringify(record.data)) {
+        record.data = draft.project;
+        usedDraft = true;
+      }
+    } catch (error) {
+      // 草稿无法比较时忽略.
+    }
+  }
+
+  applyFileRecord(record, usedDraft, false);
+  if (usedDraft) scheduleSave();
+  setStatus(usedDraft ? "已恢复未保存的草稿" : "文件已就绪");
 }
 
 function download(blob, filename) {
@@ -2812,15 +3300,31 @@ function importMidiTrack(track) {
   setStatus("MIDI 轨道已导入");
 }
 
-function openJsonFile(file) {
-  file.text().then(text => {
-    pushUndo();
-    normalizeProject(JSON.parse(text));
-    syncProjectControls();
-    recomputeOverlaps();
-    scheduleSave();
-    setStatus("JSON 项目已导入");
-  }).catch(() => setStatus("JSON 文件读取失败"));
+async function openJsonFile(file) {
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("invalid project");
+    }
+    if (!fileDb) {
+      pushUndo();
+      normalizeProject(data);
+      syncProjectControls();
+      recomputeOverlaps();
+      scheduleSave();
+      setStatus("JSON 已载入当前项目；浏览器文件存储不可用");
+      return;
+    }
+    const base = String(file.name || "").replace(/\.json$/i, "").trim() || "导入项目";
+    const name = await uniqueFileName(base);
+    const record = await createFileRecord(data, name);
+    applyFileRecord(record, false, true);
+    refreshFileList();
+    setStatus(`已导入为浏览器文件：${name}`);
+  } catch (error) {
+    setStatus("JSON 文件读取失败");
+  }
 }
 
 function importMidiFile(file) {
@@ -3237,9 +3741,14 @@ function bindVelocityButton(button, direction) {
 function keyHandler(event) {
   if (handleShiftPedal(event)) return;
   if (handleKeyboardMidiKey(event)) return;
+  const control = event.ctrlKey || event.metaKey;
+  if (control && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    saveCurrentFileNow();
+    return;
+  }
   if (isTypingTarget(event)) return;
   if (handleArrowKey(event)) return;
-  const control = event.ctrlKey || event.metaKey;
   if (event.code === "Space") {
     event.preventDefault();
     togglePlay();
@@ -3267,6 +3776,7 @@ function keyHandler(event) {
     state.selectedPedals.clear();
     state.selectedSectionId = null;
     hideContextMenu();
+    closeFileModal();
   }
 }
 
@@ -3388,6 +3898,20 @@ ui.trackCancel.addEventListener("click", () => {
   ui.trackModal.classList.add("hidden");
   state.importedMidi = null;
 });
+ui.filesBtn.addEventListener("click", openFileModal);
+ui.fileClose.addEventListener("click", closeFileModal);
+ui.fileNew.addEventListener("click", () => createNewFile());
+ui.fileSave.addEventListener("click", saveCurrentFileNow);
+ui.fileSaveAs.addEventListener("click", saveAsFile);
+ui.fileDelete.addEventListener("click", () => deleteFile(state.currentFileId));
+ui.fileExport.addEventListener("click", saveJson);
+ui.fileName.addEventListener("change", () => renameCurrentFile(ui.fileName.value));
+ui.fileName.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    ui.fileName.blur();
+  }
+});
 keyboardCanvas.addEventListener("pointerdown", event => {
   const point = pointerPosition(event, keyboardCanvas);
   playNote(pitchAtY(point.y), 100);
@@ -3408,7 +3932,8 @@ window.addEventListener("blur", () => {
 });
 window.addEventListener("beforeunload", () => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeProject()));
+    if (state.currentFileId && fileDb) writeDraft();
+    else localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeProject()));
   } catch (error) {
     // Ignore storage failures on close.
   }
@@ -3421,12 +3946,17 @@ ui.volume.addEventListener('input', () => {
   scheduleSave();
 });
 
-function initialize() {
+async function initialize() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) normalizeProject(JSON.parse(saved));
+    await initializeFileStorage();
   } catch (error) {
-    setStatus("本地暂存读取失败");
+    setStatus("浏览器文件存储初始化失败");
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) normalizeProject(JSON.parse(saved));
+    } catch (fallbackError) {
+      // 保持空白项目.
+    }
   }
   syncProjectControls();
   recomputeOverlaps();

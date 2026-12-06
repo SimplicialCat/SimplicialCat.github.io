@@ -323,6 +323,104 @@ canvas {
   text-align: left;
 }
 
+.file-modal-card {
+  width: min(640px, calc(100vw - 40px));
+}
+
+.file-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.file-name-input {
+  flex: 1;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 15px;
+}
+
+.file-status {
+  min-width: 96px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.file-list {
+  max-height: 300px;
+  margin-bottom: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.file-item:last-child { border-bottom: 0; }
+
+.file-item.current { background: rgba(76, 194, 255, .08); }
+
+.file-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 48px;
+  height: auto;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.file-open:hover { background: var(--panel-2); }
+
+.file-item-name {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.file-item-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.file-item-delete {
+  width: 44px;
+  height: 28px;
+  margin-right: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.file-item-delete:hover { color: var(--danger); }
+
+.file-empty {
+  padding: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.file-note {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;

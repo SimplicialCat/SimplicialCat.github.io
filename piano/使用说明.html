@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <title>MIDI &#x5377;&#x5e18;&#x4f7f;&#x7528;&#x8bf4;&#x660e;</title>
+            <style>
+/* From extension vscode.github */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.vscode-dark img[src$=\#gh-light-mode-only],
+.vscode-light img[src$=\#gh-dark-mode-only],
+.vscode-high-contrast:not(.vscode-high-contrast-light) img[src$=\#gh-light-mode-only],
+.vscode-high-contrast-light img[src$=\#gh-dark-mode-only] {
+	display: none;
+}
+
+</style>
+            
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Microsoft/vscode/extensions/markdown-language-features/media/markdown.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Microsoft/vscode/extensions/markdown-language-features/media/highlight.css">
+<style>
+            body {
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, 'Ubuntu', 'Droid Sans', sans-serif;
+                font-size: 16px;
+                line-height: 2;
+            }
+        </style>
+        <style>
+.task-list-item {
+    list-style-type: none;
+}
+
+.task-list-item-checkbox {
+    margin-left: -20px;
+    vertical-align: middle;
+    pointer-events: none;
+}
+</style>
+<style>
+:root {
+  --color-note: #0969da;
+  --color-tip: #1a7f37;
+  --color-warning: #9a6700;
+  --color-severe: #bc4c00;
+  --color-caution: #d1242f;
+  --color-important: #8250df;
+}
+
+</style>
+<style>
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-note: #2f81f7;
+    --color-tip: #3fb950;
+    --color-warning: #d29922;
+    --color-severe: #db6d28;
+    --color-caution: #f85149;
+    --color-important: #a371f7;
+  }
+}
+
+</style>
+<style>
+.markdown-alert {
+  padding: 0.5rem 1rem;
+  margin-bottom: 16px;
+  color: inherit;
+  border-left: .25em solid #888;
+}
+
+.markdown-alert>:first-child {
+  margin-top: 0
+}
+
+.markdown-alert>:last-child {
+  margin-bottom: 0
+}
+
+.markdown-alert .markdown-alert-title {
+  display: flex;
+  font-weight: 500;
+  align-items: center;
+  line-height: 1
+}
+
+.markdown-alert .markdown-alert-title .octicon {
+  margin-right: 0.5rem;
+  display: inline-block;
+  overflow: visible !important;
+  vertical-align: text-bottom;
+  fill: currentColor;
+}
+
+.markdown-alert.markdown-alert-note {
+  border-left-color: var(--color-note);
+}
+
+.markdown-alert.markdown-alert-note .markdown-alert-title {
+  color: var(--color-note);
+}
+
+.markdown-alert.markdown-alert-important {
+  border-left-color: var(--color-important);
+}
+
+.markdown-alert.markdown-alert-important .markdown-alert-title {
+  color: var(--color-important);
+}
+
+.markdown-alert.markdown-alert-warning {
+  border-left-color: var(--color-warning);
+}
+
+.markdown-alert.markdown-alert-warning .markdown-alert-title {
+  color: var(--color-warning);
+}
+
+.markdown-alert.markdown-alert-tip {
+  border-left-color: var(--color-tip);
+}
+
+.markdown-alert.markdown-alert-tip .markdown-alert-title {
+  color: var(--color-tip);
+}
+
+.markdown-alert.markdown-alert-caution {
+  border-left-color: var(--color-caution);
+}
+
+.markdown-alert.markdown-alert-caution .markdown-alert-title {
+  color: var(--color-caution);
+}
+
+</style>
+        
+        </head>
+        <body class="vscode-body vscode-light">
+            <span id="markdown-mermaid" aria-hidden="true" data-config="{&quot;darkModeTheme&quot;:&quot;vscode&quot;,&quot;lightModeTheme&quot;:&quot;vscode&quot;,&quot;maxTextSize&quot;:50000,&quot;clickDrag&quot;:&quot;alt&quot;,&quot;showControls&quot;:&quot;onHoverOrFocus&quot;,&quot;resizable&quot;:true,&quot;maxHeight&quot;:&quot;&quot;}"></span>
+				<h1 id="midi-卷帘使用说明">MIDI 卷帘使用说明</h1>
+<p>这是一份给音乐人的简短说明，覆盖常用操作与快捷键。项目概况与部署说明可以看 <code>README.md</code>。</p>
+<h2 id="快速开始">快速开始</h2>
+<ol>
+<li>用 Edge 或 Chrome 打开页面。连接 MIDI 键盘时，点 <code>MIDI</code> 并允许浏览器权限。</li>
+<li>在标尺上点一下，把光标放到想要的位置。</li>
+<li>点 <code>绘制</code>，在卷帘上拖出音符；点 <code>选择</code> 回到选择工具。</li>
+<li>按空格播放，再按一次停止。</li>
+</ol>
+<h2 id="音符编辑">音符编辑</h2>
+<ul>
+<li>点击音符选中，按住 <code>Shift</code> 点击可以加选，在空白处拖动可以框选。</li>
+<li>拖动音符改变位置，拖动音符右端改变时值。</li>
+<li>先选中音符，再按住 <code>Alt</code> 拖动，可以复制。</li>
+<li>选中后按方向键移动：上下移动半音，左右连续移动时间位置。</li>
+<li><code>力度 −</code> 与 <code>力度 +</code> 调整选中音符的力度，按住按钮会连续变化，范围是 1 到 127。</li>
+<li>右键音符可以删除，或查看拖动复制的提示。</li>
+<li><code>Delete</code> 或 <code>Backspace</code> 删除选中内容，<code>Esc</code> 取消选择。</li>
+</ul>
+<h2 id="分节与节拍">分节与节拍</h2>
+<ul>
+<li>标尺上的紫色旗子标志一节的开头。点 <code>分节</code> 可以在光标处插入旗子，在标尺上双击也可以插入。</li>
+<li>每个旗子有自己的 BPM 与每小节拍数，网格线由当前节的参数决定。</li>
+<li>拖动旗子会把它后面的内容整体平移：开始时间大于或等于旗子原位置的音符与踏板会跟着移动。</li>
+<li>右键旗子可以 <code>对齐本节</code>，或 <code>删除分节</code>。删除分节会把这一节并回前一节。</li>
+<li>修改 BPM 或拍/小节只改变网格、对齐、节拍器与导出的速度标记，不会移动已有音符，也不会改变播放速度。</li>
+</ul>
+<h2 id="播放与输入">播放与输入</h2>
+<ul>
+<li>空格播放或停止。播放时视窗会跟随光标，正在发声的音符与左边键盘会标蓝。</li>
+<li>点 <code>节拍器</code> 打开或关闭节拍声。</li>
+<li>点 <code>录音</code> 进入待命，弹下第一个音后开始播放并记录；再次点 <code>录音</code> 取消待命。</li>
+<li>没有 MIDI 键盘时，可以用电脑键盘试奏：<code>W</code> 是中央 C，<code>Z</code> 是低八度 C。键位可以在 <code>keyboard-midi.json</code> 中调整。</li>
+<li>按住 <code>Shift</code> 等同踩下延音踏板，松开即释放。</li>
+</ul>
+<h2 id="视窗">视窗</h2>
+<ul>
+<li>底部横条是视窗位置滚动条。拖到最左端显示开头，拖到最右端时视窗左端停在最右内容的结尾。</li>
+<li>视窗右上角的横线控制横向缩放，左端 <code>−</code> 缩小，右端 <code>+</code> 放大；也可以直接拖动横线上的滑块。</li>
+<li><code>Ctrl</code> 加滚轮缩放时间轴，<code>Shift</code> 加滚轮横向滚动，<code>Alt</code> 加滚轮调整纵向显示高度。</li>
+<li>按住鼠标中键拖动可以平移视窗。</li>
+</ul>
+<h2 id="保存与导出">保存与导出</h2>
+<ul>
+<li>项目会自动保存到浏览器本地。建议定期点 <code>保存 JSON</code> 另存一份。</li>
+<li><code>打开 JSON</code> 读回项目。</li>
+<li><code>导出 MIDI</code> 会写入每节的 BPM 与拍号，导入其他软件后网格与编辑器一致。</li>
+<li><code>导出 MP3</code> 会离线渲染整首曲子，包含踏板延音，不包含节拍器。曲目长度上限为 10 分钟。</li>
+<li><code>导入 MIDI</code> 会列出文件中的音符轨，选择一条导入。</li>
+</ul>
+<h2 id="快捷键">快捷键</h2>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>快捷键或鼠标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>播放 / 停止</td>
+<td><code>Space</code></td>
+</tr>
+<tr>
+<td>撤销</td>
+<td><code>Ctrl + Z</code></td>
+</tr>
+<tr>
+<td>重做</td>
+<td><code>Ctrl + Y</code> 或 <code>Ctrl + Shift + Z</code></td>
+</tr>
+<tr>
+<td>复制 / 粘贴</td>
+<td><code>Ctrl + C</code> / <code>Ctrl + V</code></td>
+</tr>
+<tr>
+<td>全选</td>
+<td><code>Ctrl + A</code></td>
+</tr>
+<tr>
+<td>删除</td>
+<td><code>Delete</code> 或 <code>Backspace</code></td>
+</tr>
+<tr>
+<td>取消选择 / 关闭菜单</td>
+<td><code>Esc</code></td>
+</tr>
+<tr>
+<td>延音踏板</td>
+<td>按住 <code>Shift</code></td>
+</tr>
+<tr>
+<td>移动选中内容</td>
+<td><code>↑</code> / <code>↓</code> 半音，<code>←</code> / <code>→</code> 连续移动</td>
+</tr>
+<tr>
+<td>调整力度</td>
+<td>按住 <code>力度 −</code> / <code>力度 +</code></td>
+</tr>
+<tr>
+<td>插入分节</td>
+<td>双击标尺，或点 <code>分节</code></td>
+</tr>
+<tr>
+<td>时间缩放</td>
+<td><code>Ctrl</code> + 滚轮，或右上角横线</td>
+</tr>
+<tr>
+<td>横向滚动</td>
+<td><code>Shift</code> + 滚轮</td>
+</tr>
+<tr>
+<td>纵向缩放</td>
+<td><code>Alt</code> + 滚轮</td>
+</tr>
+<tr>
+<td>平移视窗</td>
+<td>按住鼠标中键拖动</td>
+</tr>
+<tr>
+<td>复制拖动</td>
+<td><code>Alt</code> + 拖动已选音符</td>
+</tr>
+<tr>
+<td>多选</td>
+<td><code>Shift</code> + 点击，或框选</td>
+</tr>
+</tbody>
+</table>
+<h2 id="注意">注意</h2>
+<ul>
+<li>Web MIDI 需要 HTTPS，或从 <code>http://127.0.0.1</code> 本地服务器打开；GitHub Pages 默认提供 HTTPS。</li>
+<li>工具栏的 <code>踏板可选</code> 关闭后，踏板仍然显示，但不能被选中或编辑。</li>
+<li>一次按住方向键或力度按钮只记录一步撤销，松开后重新开始记录。</li>
+</ul>
+
+            
+            
+        </body>
+        </html>
