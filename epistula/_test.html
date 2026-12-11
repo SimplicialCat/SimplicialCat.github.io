@@ -1,0 +1,27 @@
+﻿<!DOCTYPE html>
+<html lang="la">
+<head>
+<meta charset="utf-8">
+<title>test</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <main id="reader">
+    <header><span id="title">TABVLA</span><span id="pager"></span></header>
+    <div id="page"></div>
+    <nav><button id="prev">‹</button><button id="next">›</button></nav>
+  </main>
+  <aside id="lexicon"><h2>LEXICON</h2><div id="entries"></div></aside>
+</div>
+<div id="index"></div>
+<div id="intro"><button id="begin">LEGE</button></div>
+<script>
+localStorage.setItem('waiguo-laixin.latin.v5', JSON.stringify({notes:{'LINEA':'线'},entries:{},page:16,seen:true}));
+</script>
+<script src="glyphs.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

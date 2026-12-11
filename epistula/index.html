@@ -1,0 +1,48 @@
+﻿<!DOCTYPE html>
+<html lang="la">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPISTVLA</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app">
+
+  <main id="reader">
+    <header>
+      <span id="title">TABVLA</span>
+      <span id="pager"></span>
+    </header>
+
+    <div id="page"></div>
+
+    <nav>
+      <button id="prev" aria-label="prior">‹</button>
+      <button id="next" aria-label="sequens">›</button>
+    </nav>
+  </main>
+
+  <aside id="lexicon">
+    <h2>LEXICON</h2>
+    <div id="entries"></div>
+  </aside>
+
+</div>
+
+<div id="index"></div>
+
+<div id="intro">
+  <button id="begin">LEGE</button>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script src="glyphs.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
