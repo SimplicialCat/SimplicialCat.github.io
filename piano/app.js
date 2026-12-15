@@ -50,6 +50,7 @@ const state = {
   fileSavedAt: 0,
   fileDirty: false,
   pedalSelectable: true,
+  chordLabels: true,
   volume: 2,
   tool: "select",
   selected: new Set(),
@@ -82,6 +83,7 @@ const state = {
   audio: null,
   keyboardNotes: new Map(),
   activePitches: new Map(),
+  sustainedPitches: new Map(),
   flashPitches: new Set(),
   playbackPitches: new Set(),
   playbackNoteIds: new Set(),
@@ -119,6 +121,7 @@ const ui = {
   record: document.getElementById("btn-record"),
   pedal: document.getElementById("btn-pedal"),
   pedalSelectable: document.getElementById("pedal-selectable"),
+  chords: document.getElementById("btn-chord-labels"),
   metronome: document.getElementById("btn-metronome"),
   midi: document.getElementById("btn-midi"),
   midiDevice: document.getElementById("midi-device"),
@@ -256,6 +259,664 @@ function pitchName(pitch) {
   return names[((pitch % 12) + 12) % 12] + (Math.floor(pitch / 12) - 1);
 }
 
+/* 和弦识别：模板库与判定函数沿用和弦编辑器中的实现。 */
+const CHORD_NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+
+const CHORD_SHAPES = [
+  { symbol: "", title: "大三和弦", rank: 100, required: [4, 7] },
+  { symbol: "m", title: "小三和弦", rank: 99, required: [3, 7] },
+  { symbol: "", title: "大三和弦（省略五音）", rank: 80, required: [4] },
+  { symbol: "m", title: "小三和弦（省略五音）", rank: 30, required: [3] },
+  { symbol: "dim", title: "减三和弦", rank: 77, required: [3, 6] },
+  { symbol: "+", title: "增三和弦", rank: 57, required: [4, 8] },
+  { symbol: "sus4", title: "挂留四度和弦", rank: 74, required: [5, 7] },
+  { symbol: "sus2", title: "挂留二度和弦", rank: 62, required: [2, 7] },
+  { symbol: "5", title: "强力和弦", rank: 46, required: [7] },
+  { symbol: "6", title: "大六和弦", rank: 76, required: [4, 7, 9] },
+  { symbol: "m6", title: "小六和弦", rank: 53, required: [3, 9], optional: [7] },
+  { symbol: "6/9", title: "六九和弦", rank: 49, required: [4, 7, 9, 14] },
+  { symbol: "m6/9", title: "小六九和弦", rank: 84, required: [3, 7, 9, 14] },
+  { symbol: "maj7", title: "大七和弦", rank: 91, required: [4, 11], optional: [7] },
+  { symbol: "7", title: "属七和弦", rank: 93, required: [4, 10], optional: [7] },
+  { symbol: "m7", title: "小七和弦", rank: 89, required: [3, 10], optional: [7] },
+  { symbol: "mMaj7", title: "小主大七和弦", rank: 38, required: [3, 11], optional: [7] },
+  { symbol: "ø7", title: "半减七和弦", rank: 66, required: [3, 6, 10] },
+  { symbol: "o7", title: "减七和弦", rank: 70, required: [3, 6, 9] },
+  { symbol: "o7♭9", title: "减七降九和弦", rank: 68, required: [3, 6, 9, 13] },
+  { symbol: "7♯5", title: "增属七和弦", rank: 27, required: [4, 8, 10] },
+  { symbol: "7♭5", title: "降五属七和弦", rank: 25, required: [4, 6, 10] },
+  { symbol: "maj7♯5", title: "增大七和弦", rank: 21, required: [4, 8, 11] },
+  { symbol: "maj7♭5", title: "降五大七和弦", rank: 19, required: [4, 6, 11] },
+  { symbol: "add9", title: "加九和弦", rank: 81, required: [4, 14], optional: [7] },
+  { symbol: "m(add9)", title: "小加九和弦", rank: 48, required: [3, 14], optional: [7] },
+  { symbol: "add11", title: "加十一和弦", rank: 31, required: [4, 7, 17] },
+  { symbol: "m(add11)", title: "小加十一和弦", rank: 24, required: [3, 7, 17] },
+  { symbol: "m7add11", title: "小七加十一和弦", rank: 86, required: [3, 10, 17], optional: [7] },
+  { symbol: "add♯11", title: "加升十一和弦", rank: 20, required: [4, 7, 18] },
+  { symbol: "9", title: "九和弦", rank: 85, required: [4, 10, 14], optional: [7] },
+  { symbol: "maj9", title: "大九和弦", rank: 83, required: [4, 11, 14], optional: [7] },
+  { symbol: "m9", title: "小九和弦", rank: 76, required: [3, 10, 14], optional: [7] },
+  { symbol: "mMaj9", title: "小主大九和弦", rank: 26, required: [3, 11, 14], optional: [7] },
+  { symbol: "7(add9)", title: "属七附加九", rank: 34, required: [4, 10, 14], optional: [7] },
+  { symbol: "7sus4", title: "七挂四和弦", rank: 71, required: [5, 10], optional: [7, 14] },
+  { symbol: "9sus4", title: "九挂四和弦", rank: 44, required: [5, 10, 14], optional: [7] },
+  { symbol: "7♭9", title: "降九属七和弦", rank: 39, required: [4, 10, 13], optional: [7] },
+  { symbol: "7♯9", title: "升九属七和弦", rank: 33, required: [4, 10, 15], optional: [7] },
+  { symbol: "7♭5(♯9)", title: "变化属七和弦", rank: 16, required: [4, 6, 10, 15] },
+  { symbol: "maj11", title: "大十一和弦", rank: 47, required: [4, 11, 17], optional: [7, 14] },
+  { symbol: "11", title: "十一和弦", rank: 42, required: [4, 10, 17], optional: [7, 14] },
+  { symbol: "m11", title: "小十一和弦", rank: 51, required: [3, 10, 17], optional: [7, 14] },
+  { symbol: "11sus4", title: "十一挂四和弦", rank: 28, required: [5, 10, 17], optional: [7, 14] },
+  { symbol: "maj13", title: "大十三和弦", rank: 56, required: [4, 11, 21], optional: [7, 14, 18] },
+  { symbol: "13", title: "十三和弦", rank: 59, required: [4, 10, 21], optional: [7, 14, 18] },
+  { symbol: "m13", title: "小十三和弦", rank: 45, required: [3, 10, 21], optional: [7, 14] },
+  { symbol: "13sus4", title: "十三挂四和弦", rank: 30, required: [5, 10, 21], optional: [7, 14] }
+];
+
+function analyzeTemplate(rootPitchClass, inputPitchClasses, shape) {
+  const relativeIntervals = new Set(inputPitchClasses.map(pitchClass => ((pitchClass - rootPitchClass) % 12 + 12) % 12));
+  const requiredIntervals = new Set(shape.required.map(interval => interval % 12));
+  const optionalIntervals = new Set((shape.optional || []).map(interval => interval % 12));
+  const missingRequired = [];
+  const unknownNotes = [];
+  for (const requiredInterval of requiredIntervals) {
+    if (!relativeIntervals.has(requiredInterval)) missingRequired.push(requiredInterval);
+  }
+  for (const interval of relativeIntervals) {
+    if (interval !== 0 && !requiredIntervals.has(interval) && !optionalIntervals.has(interval)) {
+      unknownNotes.push(interval);
+    }
+  }
+  return { missingRequired, unknownNotes };
+}
+
+function intervalDegreeText(interval) {
+  const degreeNames = { 2: "9", 3: "♭3", 4: "3", 5: "11", 6: "♭5", 7: "5", 8: "♯5", 9: "13", 10: "♭7", 11: "7" };
+  return degreeNames[interval] || `${interval}`;
+}
+
+function assessRoot(rootPitchClass, inputPitchClasses, bassPitchClass) {
+  const candidates = [];
+  for (const shape of CHORD_SHAPES) {
+    const analysis = analyzeTemplate(rootPitchClass, inputPitchClasses, shape);
+    const missingCount = analysis.missingRequired.length;
+    const unknownCount = analysis.unknownNotes.length;
+    const hasRootPitchClass = inputPitchClasses.some(pitchClass => ((pitchClass - rootPitchClass) % 12 + 12) % 12 === 0);
+    let tier;
+    let tags = [];
+    let scoreAdjustment = 0;
+    if (!hasRootPitchClass) {
+      tier = "missing-root";
+      tags = ["缺根音"];
+      scoreAdjustment = -4;
+    } else if (missingCount === 0 && unknownCount === 0) {
+      tier = shape.optional ? "exact" : "perfect";
+      tags = tier === "perfect" ? ["完美匹配"] : ["完整 voicing"];
+      scoreAdjustment = tier === "perfect" ? 4 : 2.5;
+    } else if (missingCount === 0 && unknownCount > 0 && unknownCount <= 2) {
+      tier = "extended-fuzzy";
+      tags = [`${unknownCount} 个附加色`];
+      scoreAdjustment = -unknownCount * 0.52;
+    } else if (missingCount === 1 && unknownCount <= 2 && inputPitchClasses.length >= 2) {
+      tier = "approximate";
+      tags = [`缺 ${intervalDegreeText(analysis.missingRequired[0])}`];
+      scoreAdjustment = -2.2 - unknownCount * 8;
+    } else {
+      continue;
+    }
+    const rootPositionBonus = bassPitchClass === rootPitchClass ? 16 : 0;
+    let label = `${CHORD_NOTE_NAMES[rootPitchClass]}${shape.symbol}`;
+    if (bassPitchClass !== rootPitchClass) {
+      if (!isChordTone(shape, rootPitchClass, bassPitchClass)) continue;
+      if (isTriadShape(shape)) label += `/${CHORD_NOTE_NAMES[bassPitchClass]}`;
+    }
+    candidates.push({
+      label,
+      title: `${CHORD_NOTE_NAMES[rootPitchClass]}${shape.symbol}`,
+      description: shape.title,
+      tier,
+      tags,
+      score: shape.rank + scoreAdjustment + rootPositionBonus,
+      unknownCount,
+      shape,
+      scoreRank: shape.rank,
+      rootPitchClass,
+      rootPosition: bassPitchClass === rootPitchClass
+    });
+  }
+  return candidates;
+}
+
+function isChordTone(shape, rootPitchClass, pitchClass) {
+  const relativeInterval = ((pitchClass - rootPitchClass) % 12 + 12) % 12;
+  return shape.required.some(interval => interval % 12 === relativeInterval) ||
+    (shape.optional || []).some(interval => interval % 12 === relativeInterval);
+}
+
+function isTriadShape(shape) {
+  return shape.required.length === 2 && !(shape.optional && shape.optional.length);
+}
+
+function promoteSlashReadings(allResults, bassPitchClass, inputPitchClasses) {
+  for (const result of allResults) {
+    if (bassPitchClass === result.rootPitchClass) continue;
+    const reducedPitchClasses = inputPitchClasses.filter(pitchClass => pitchClass !== bassPitchClass);
+    if (reducedPitchClasses.length < 2) continue;
+    const reducedResults = assessRoot(result.rootPitchClass, reducedPitchClasses, result.rootPitchClass);
+    const viableBase = reducedResults.filter(candidate => {
+      return ["perfect", "exact", "clean-exact"].includes(candidate.tier) &&
+        candidate.scoreRank >= 70 &&
+        isTriadShape(candidate.shape);
+    }).filter(candidate => isChordTone(candidate.shape, result.rootPitchClass, bassPitchClass)).find(Boolean);
+    if (viableBase && (result.tier === "extended-fuzzy" || result.tier === "clean-exact")) {
+      result.label = viableBase.title;
+      if (bassPitchClass !== result.rootPitchClass) result.label += `/${CHORD_NOTE_NAMES[bassPitchClass]}`;
+      result.tier = "slash";
+      result.tags = ["斜杠和弦"];
+      result.score = Math.max(result.score, viableBase.scoreRank + 1);
+      result.unknownCount = viableBase.unknownCount || 0;
+    }
+  }
+}
+
+function compareInterpretations(firstResult, secondResult) {
+  const tierOrder = { perfect: 0, exact: 1, slash: 2, clean: 3, "extended-fuzzy": 4, approximate: 5, "missing-root": 6 };
+  const hasPerfectBassCore = result => result.tier === "slash" && result.baseTier === "perfect";
+  const effectiveTierOrder = result => {
+    if (hasPerfectBassCore(result)) return tierOrder.exact;
+    const baseTierOrder = tierOrder[result.tier] ?? 98;
+    return result.tier === "perfect" && !result.rootPosition ? tierOrder.exact : baseTierOrder;
+  };
+  const firstTierOrder = effectiveTierOrder(firstResult);
+  const secondTierOrder = effectiveTierOrder(secondResult);
+  if (firstTierOrder !== secondTierOrder) return firstTierOrder - secondTierOrder;
+  const slashCoreScore = result => result.scoreRank + 4;
+  const firstScore = hasPerfectBassCore(firstResult) ? slashCoreScore(firstResult) : firstResult.score;
+  const secondScore = hasPerfectBassCore(secondResult) ? slashCoreScore(secondResult) : secondResult.score;
+  return secondScore - firstScore;
+}
+
+function collectSlashCandidates(inputPitchClasses, bassPitchClass) {
+  const slashCandidates = [];
+  for (let rootPitchClass = 0; rootPitchClass < 12; rootPitchClass++) {
+    if (bassPitchClass === rootPitchClass) continue;
+    const reducedPitchClasses = inputPitchClasses.filter(pitchClass => pitchClass !== bassPitchClass);
+    if (reducedPitchClasses.length < 2) continue;
+    const reducedResults = assessRoot(rootPitchClass, reducedPitchClasses, rootPitchClass);
+    const bestBase = reducedResults.filter(candidate => {
+      return ["perfect", "exact", "clean-exact"].includes(candidate.tier) &&
+        candidate.scoreRank >= 70 &&
+        isTriadShape(candidate.shape);
+    }).filter(candidate => isChordTone(candidate.shape, rootPitchClass, bassPitchClass)).sort(compareInterpretations)[0];
+    const hasSlashRoot = inputPitchClasses.some(pitchClass => ((pitchClass - rootPitchClass) % 12 + 12) % 12 === 0);
+    if (!bestBase || !hasSlashRoot) continue;
+    slashCandidates.push({
+      label: `${bestBase.title}/${CHORD_NOTE_NAMES[bassPitchClass]}`,
+      title: `${bestBase.title}/${CHORD_NOTE_NAMES[bassPitchClass]}`,
+      description: `${bestBase.description} · 低音 ${CHORD_NOTE_NAMES[bassPitchClass]}`,
+      tier: "slash",
+      baseTier: bestBase.tier,
+      tags: ["斜杠和弦"],
+      score: bestBase.scoreRank + 2,
+      unknownCount: bestBase.unknownCount || 0,
+      shape: bestBase.shape,
+      scoreRank: bestBase.scoreRank,
+      rootPitchClass
+    });
+  }
+  return slashCandidates;
+}
+
+/* 低音决定和声分段：新的最低音出现时切段，再用动态规划把相邻段合并成分解和弦。 */
+const CHORD_MAX_SEGMENT_SPANS = 24;
+const CHORD_MAX_SEGMENT_BEATS = 8;
+const CHORD_MAX_SEGMENT_SECONDS = 12;
+const CHORD_CONNECTION_GRACE_BEATS = 0.75;
+const CHORD_SEGMENT_COST = 55;
+const CHORD_SEGMENT_COVERAGE_BONUS = 16;
+const CHORD_PARTIAL_SHAPE_PENALTY = 45;
+const CHORD_BASS_CHORD_TONE_BONUS = 12;
+const CHORD_THIRTEEN_PENALTY = 25;
+const CHORD_UNKNOWN_NOTE_PENALTY = 8;
+const CHORD_RECOMPUTE_INTERVAL_MS = 100;
+
+const chordInterpretationCache = new Map();
+const chordCache = {
+  signature: "",
+  segments: [],
+  computedAt: -Infinity
+};
+
+function getChordInterpretationsFromPitchClasses(inputPitchClasses, bassPitchClass) {
+  if (!inputPitchClasses.length) return [];
+  let interpretations = [];
+  for (let rootPitchClass = 0; rootPitchClass < 12; rootPitchClass++) {
+    interpretations.push(...assessRoot(rootPitchClass, inputPitchClasses, bassPitchClass));
+  }
+  interpretations.push(...collectSlashCandidates(inputPitchClasses, bassPitchClass));
+  interpretations = interpretations.filter(result =>
+    ["perfect", "exact", "slash", "clean-exact", "extended-fuzzy"].includes(result.tier)
+  );
+  interpretations.sort(compareInterpretations);
+  promoteSlashReadings(interpretations, bassPitchClass, inputPitchClasses);
+  interpretations.sort(compareInterpretations);
+  return interpretations;
+}
+
+function compareRollInterpretations(firstResult, secondResult, bassPitchClass) {
+  const tierOrder = { perfect: 0, exact: 1, slash: 2, clean: 3, "extended-fuzzy": 4, approximate: 5, "missing-root": 6 };
+  const hasPerfectBassCore = result => result.tier === "slash" && result.baseTier === "perfect";
+  const isThirteen = result => result.tier !== "slash" && /13/.test(result.shape.symbol);
+  const effectiveTierOrder = result => {
+    if (isThirteen(result)) return tierOrder["extended-fuzzy"];
+    if (hasPerfectBassCore(result)) return tierOrder.exact;
+    const baseTierOrder = tierOrder[result.tier] ?? 98;
+    return result.tier === "perfect" && !result.rootPosition ? tierOrder.exact : baseTierOrder;
+  };
+  const firstTierOrder = effectiveTierOrder(firstResult);
+  const secondTierOrder = effectiveTierOrder(secondResult);
+  if (firstTierOrder !== secondTierOrder) return firstTierOrder - secondTierOrder;
+  const rollScore = result => {
+    let score = hasPerfectBassCore(result) ? result.scoreRank + 4 : result.score;
+    if (isThirteen(result)) score -= CHORD_THIRTEEN_PENALTY;
+    score -= (result.unknownCount || 0) * CHORD_UNKNOWN_NOTE_PENALTY;
+    if (isChordTone(result.shape, result.rootPitchClass, bassPitchClass)) {
+      score += CHORD_BASS_CHORD_TONE_BONUS;
+    }
+    return score;
+  };
+  return rollScore(secondResult) - rollScore(firstResult);
+}
+
+function chordInterpretationFor(pitchClasses, bassPitchClass) {
+  const sorted = [...pitchClasses].sort((a, b) => a - b);
+  const key = `${sorted.join(",")}/${bassPitchClass}`;
+  if (!chordInterpretationCache.has(key)) {
+    const interpretations = getChordInterpretationsFromPitchClasses(sorted, bassPitchClass);
+    interpretations.sort((first, second) => compareRollInterpretations(first, second, bassPitchClass));
+    chordInterpretationCache.set(key, interpretations[0] || null);
+  }
+  return chordInterpretationCache.get(key);
+}
+
+function chordMaxHeapPush(heap, item) {
+  heap.push(item);
+  let index = heap.length - 1;
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    if (heap[parent].release >= heap[index].release) break;
+    [heap[parent], heap[index]] = [heap[index], heap[parent]];
+    index = parent;
+  }
+}
+
+function chordMaxHeapPop(heap) {
+  const top = heap[0];
+  const last = heap.pop();
+  if (heap.length) {
+    heap[0] = last;
+    let index = 0;
+    while (true) {
+      const left = index * 2 + 1;
+      const right = left + 1;
+      let largest = index;
+      if (left < heap.length && heap[left].release > heap[largest].release) largest = left;
+      if (right < heap.length && heap[right].release > heap[largest].release) largest = right;
+      if (largest === index) break;
+      [heap[index], heap[largest]] = [heap[largest], heap[index]];
+      index = largest;
+    }
+  }
+  return top;
+}
+
+function buildBassSpans(notes, releaseTickOf) {
+  if (!notes.length) return [];
+  const startsAt = new Map();
+  const releasesAt = new Map();
+  const times = new Set();
+  const releases = new WeakMap();
+  for (const note of notes) {
+    const release = releaseTickOf(note);
+    releases.set(note, release);
+    times.add(note.start);
+    times.add(release);
+    if (!startsAt.has(note.start)) startsAt.set(note.start, []);
+    startsAt.get(note.start).push(note);
+    if (!releasesAt.has(release)) releasesAt.set(release, []);
+    releasesAt.get(release).push(note);
+  }
+  const sortedTimes = [...times].sort((a, b) => a - b);
+  const pitchCounts = new Int16Array(128);
+  const classCounts = new Int16Array(12);
+  const activeNotes = new Set();
+  const releaseHeap = [];
+  const spans = [];
+  let spanBassPc = null;
+  let spanStart = 0;
+  let spanBassPitch = 0;
+  let spanTopPitch = 0;
+  let spanActiveMask = 0;
+  let spanMaxRelease = -Infinity;
+
+  const startSpan = time => {
+    let bassPitch = -1;
+    for (let pitch = 0; pitch < 128; pitch++) {
+      if (pitchCounts[pitch] > 0) { bassPitch = pitch; break; }
+    }
+    let topPitch = -1;
+    for (let pitch = 127; pitch >= 0; pitch--) {
+      if (pitchCounts[pitch] > 0) { topPitch = pitch; break; }
+    }
+    let mask = 0;
+    for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
+      if (classCounts[pitchClass] > 0) mask |= 1 << pitchClass;
+    }
+    spanStart = time;
+    spanBassPitch = bassPitch;
+    spanTopPitch = topPitch;
+    spanActiveMask = mask;
+    spanMaxRelease = releaseHeap.length ? releaseHeap[0].release : -Infinity;
+  };
+
+  const closeSpan = time => {
+    if (spanBassPc === null) return;
+    spans.push({
+      start: spanStart,
+      end: time,
+      startBassPitch: spanBassPitch,
+      startTopPitch: spanTopPitch,
+      startActiveMask: spanActiveMask,
+      startMaxRelease: spanMaxRelease,
+      notesStarting: []
+    });
+  };
+
+  for (const time of sortedTimes) {
+    const startNotes = startsAt.get(time) || [];
+    for (const note of releasesAt.get(time) || []) {
+      pitchCounts[note.pitch]--;
+      classCounts[note.pitch % 12]--;
+      activeNotes.delete(note);
+    }
+    for (const note of startNotes) {
+      pitchCounts[note.pitch]++;
+      classCounts[note.pitch % 12]++;
+      activeNotes.add(note);
+      chordMaxHeapPush(releaseHeap, { release: releases.get(note), note });
+    }
+    while (releaseHeap.length && !activeNotes.has(releaseHeap[0].note)) chordMaxHeapPop(releaseHeap);
+    let bassPitch = -1;
+    for (let pitch = 0; pitch < 128; pitch++) {
+      if (pitchCounts[pitch] > 0) { bassPitch = pitch; break; }
+    }
+    const bassPc = bassPitch >= 0 ? bassPitch % 12 : null;
+    const startedLowest = bassPitch >= 0 && startNotes.some(note => note.pitch === bassPitch);
+    if (bassPc === null) {
+      closeSpan(time);
+      spanBassPc = null;
+      continue;
+    }
+    if (spanBassPc === null) {
+      startSpan(time);
+      spanBassPc = bassPc;
+      continue;
+    }
+    if (bassPc !== spanBassPc && startedLowest) {
+      closeSpan(time);
+      startSpan(time);
+      spanBassPc = bassPc;
+    }
+  }
+  if (spanBassPc !== null) closeSpan(sortedTimes[sortedTimes.length - 1]);
+
+  for (const note of notes) {
+    let low = 0;
+    let high = spans.length - 1;
+    let found = -1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      if (spans[middle].start <= note.start) {
+        found = middle;
+        low = middle + 1;
+      } else {
+        high = middle - 1;
+      }
+    }
+    if (found >= 0 && note.start < spans[found].end) spans[found].notesStarting.push(note);
+  }
+  return spans;
+}
+
+function chordSegmentValue(interpretation, spanCount) {
+  let value = interpretation.score;
+  if (interpretation.shape.required.length === 1 && interpretation.shape.symbol !== "5") {
+    value -= CHORD_PARTIAL_SHAPE_PENALTY;
+  }
+  value -= CHORD_SEGMENT_COST;
+  value += spanCount * CHORD_SEGMENT_COVERAGE_BONUS;
+  return value;
+}
+
+function chordSegmentDisplayable(interpretation, pitchClassCount, value) {
+  if (value <= 0) return false;
+  if (pitchClassCount >= 3) return true;
+  return pitchClassCount === 2 && interpretation.shape.symbol === "5";
+}
+
+function detectChords() {
+  const releaseCache = new WeakMap();
+  const releaseTickOf = note => {
+    if (!releaseCache.has(note)) releaseCache.set(note, pedalReleaseTick(note));
+    return releaseCache.get(note);
+  };
+  const spans = buildBassSpans(state.notes, releaseTickOf);
+  const count = spans.length;
+  if (!count) return [];
+  const best = new Array(count + 1).fill(-Infinity);
+  const previous = new Array(count + 1).fill(-1);
+  const picked = new Array(count + 1).fill(null);
+  best[0] = 0;
+
+  for (let startIndex = 0; startIndex < count; startIndex++) {
+    if (best[startIndex] === -Infinity) continue;
+    if (best[startIndex] > best[startIndex + 1]) {
+      best[startIndex + 1] = best[startIndex];
+      previous[startIndex + 1] = startIndex;
+      picked[startIndex + 1] = null;
+    }
+    const section = sectionAtTick(spans[startIndex].start).section;
+    const beatTicks = beatTicksOf(section);
+    const maxSpan = Math.min(
+      beatTicks * CHORD_MAX_SEGMENT_BEATS,
+      TIME_UNITS_PER_SECOND * CHORD_MAX_SEGMENT_SECONDS
+    );
+    const graceTicks = beatTicks * CHORD_CONNECTION_GRACE_BEATS;
+    const pitchClasses = new Set();
+    for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
+      if (spans[startIndex].startActiveMask & (1 << pitchClass)) pitchClasses.add(pitchClass);
+    }
+    let lowestPitch = spans[startIndex].startBassPitch;
+    let highestPitch = spans[startIndex].startTopPitch;
+    let segmentEnd = spans[startIndex].startMaxRelease;
+    for (let endIndex = startIndex; endIndex < count && endIndex - startIndex < CHORD_MAX_SEGMENT_SPANS; endIndex++) {
+      if (spans[endIndex].start - spans[startIndex].start > maxSpan) break;
+      if (endIndex > startIndex && spans[endIndex].start > segmentEnd + graceTicks) break;
+      for (const note of spans[endIndex].notesStarting) {
+        pitchClasses.add(((note.pitch % 12) + 12) % 12);
+        if (note.pitch < lowestPitch) lowestPitch = note.pitch;
+        if (note.pitch > highestPitch) highestPitch = note.pitch;
+        segmentEnd = Math.max(segmentEnd, releaseTickOf(note));
+      }
+      if (pitchClasses.size < 2) continue;
+      const interpretation = chordInterpretationFor(pitchClasses, ((lowestPitch % 12) + 12) % 12);
+      if (!interpretation) continue;
+      const value = chordSegmentValue(interpretation, endIndex - startIndex + 1);
+      if (!chordSegmentDisplayable(interpretation, pitchClasses.size, value)) continue;
+      const candidate = best[startIndex] + value;
+      if (candidate > best[endIndex + 1]) {
+        best[endIndex + 1] = candidate;
+        previous[endIndex + 1] = startIndex;
+        picked[endIndex + 1] = {
+          start: spans[startIndex].start,
+          end: segmentEnd,
+          topPitch: highestPitch,
+          bottomPitch: lowestPitch,
+          pitchClasses: [...pitchClasses],
+          interpretation,
+          value
+        };
+      }
+    }
+  }
+
+  const pickedSegments = [];
+  let index = count;
+  while (index > 0) {
+    const item = picked[index];
+    if (item) pickedSegments.push(item);
+    index = previous[index];
+  }
+  pickedSegments.reverse();
+
+  const segments = [];
+  for (const segment of pickedSegments) {
+    const previousSegment = segments[segments.length - 1];
+    if (previousSegment &&
+        previousSegment.interpretation.label === segment.interpretation.label &&
+        segment.start < previousSegment.end - 1) {
+      previousSegment.end = Math.max(previousSegment.end, segment.end);
+      previousSegment.topPitch = Math.max(previousSegment.topPitch, segment.topPitch);
+      previousSegment.bottomPitch = Math.min(previousSegment.bottomPitch, segment.bottomPitch);
+      continue;
+    }
+    segments.push({ ...segment, label: segment.interpretation.label });
+  }
+  return segments;
+}
+
+function chordSignature() {
+  let first = 2166136261;
+  let second = 0;
+  const mix = value => {
+    first = Math.imul(first ^ value, 16777619);
+    second = Math.imul(second ^ (value + 0x9e3779b9), 2246822519);
+  };
+  mix(state.notes.length);
+  for (const note of state.notes) {
+    mix(Math.round(note.start * 2));
+    mix(Math.round(note.dur * 2));
+    mix(note.pitch | 0);
+  }
+  mix(state.sections.length);
+  for (const section of state.sections) {
+    mix(section.bpm | 0);
+    mix(section.beatsPerBar | 0);
+    mix(Math.round(section.lengthTicks * 2));
+  }
+  mix(state.pedals.length);
+  for (const pedal of state.pedals) {
+    mix(Math.round(pedal.downTick * 2));
+    mix(Number.isFinite(pedal.upTick) ? Math.round(pedal.upTick * 2) : 0);
+  }
+  return `${first}:${second}`;
+}
+
+function getChordSegments() {
+  if (!state.chordLabels) return [];
+  const signature = chordSignature();
+  const now = performance.now();
+  if (signature !== chordCache.signature && now - chordCache.computedAt >= CHORD_RECOMPUTE_INTERVAL_MS) {
+    chordCache.signature = signature;
+    chordCache.computedAt = now;
+    chordCache.segments = detectChords();
+  }
+  return chordCache.segments;
+}
+
+function drawChordLabels(width, height) {
+  const segments = getChordSegments();
+  if (!segments.length) return;
+  const rowHeight = state.view.rowHeight;
+  const fontSize = Math.round(clamp(rowHeight * 1.85, 16, 42));
+  rollCtx.save();
+  rollCtx.font = `600 ${fontSize}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+  rollCtx.textAlign = "left";
+  rollCtx.textBaseline = "alphabetic";
+  rollCtx.fillStyle = "rgba(255, 255, 255, .38)";
+  rollCtx.shadowColor = "rgba(0, 0, 0, .32)";
+  rollCtx.shadowBlur = 5;
+  const labelRects = [];
+  for (const segment of segments) {
+    const topY = yOfPitch(segment.topPitch);
+    const bottomY = yOfPitch(segment.bottomPitch) + rowHeight;
+    if (bottomY < 0 || topY > height) continue;
+    const x = xOfTick(segment.start) + 4;
+    if (x > width) continue;
+    const labelWidth = rollCtx.measureText(segment.label).width;
+    if (x + labelWidth < 0) continue;
+    const baseline = Math.max(fontSize + 2, topY - 6);
+    const rect = { left: x, right: x + labelWidth, top: baseline - fontSize, bottom: baseline + 4 };
+    const overlaps = labelRects.some(other =>
+      rect.left < other.right + 6 &&
+      rect.right > other.left - 6 &&
+      rect.top < other.bottom + 4 &&
+      rect.bottom > other.top - 4
+    );
+    if (overlaps) continue;
+    labelRects.push(rect);
+    rollCtx.fillText(segment.label, x, baseline);
+  }
+  rollCtx.restore();
+}
+
+function currentLivePitches() {
+  const pitches = new Set();
+  for (const pitch of state.activePitches.keys()) pitches.add(pitch);
+  for (const pitch of state.sustainedPitches.keys()) pitches.add(pitch);
+  for (const pitch of state.flashPitches) pitches.add(pitch);
+  for (const pitch of state.playbackPitches) pitches.add(pitch);
+  return [...pitches].sort((a, b) => a - b);
+}
+
+function currentLiveChordLabel() {
+  const pitches = currentLivePitches();
+  if (pitches.length < 2) return "";
+  const pitchClasses = new Set(pitches.map(pitch => ((pitch % 12) + 12) % 12));
+  if (pitchClasses.size < 2) return "";
+  const interpretation = chordInterpretationFor(pitchClasses, ((pitches[0] % 12) + 12) % 12);
+  if (!interpretation) return "";
+  if (pitchClasses.size < 3 && interpretation.shape.symbol !== "5") return "";
+  return interpretation.label;
+}
+
+function drawLiveChord(width) {
+  const label = currentLiveChordLabel();
+  if (!label) return;
+  let fontSize = 14;
+  keyboardCtx.save();
+  keyboardCtx.textAlign = "center";
+  keyboardCtx.textBaseline = "middle";
+  let textWidth = 0;
+  for (; fontSize >= 8; fontSize--) {
+    keyboardCtx.font = `600 ${fontSize}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+    textWidth = keyboardCtx.measureText(label).width;
+    if (textWidth <= width - 12) break;
+  }
+  if (fontSize < 8) fontSize = 8;
+  const boxWidth = Math.min(width - 4, Math.ceil(textWidth) + 10);
+  const boxHeight = fontSize + 8;
+  const boxX = Math.round((width - boxWidth) / 2);
+  const boxY = 4;
+  keyboardCtx.fillStyle = "rgba(10, 12, 16, .84)";
+  keyboardCtx.fillRect(boxX, boxY, boxWidth, boxHeight);
+  keyboardCtx.strokeStyle = "rgba(255, 255, 255, .14)";
+  keyboardCtx.strokeRect(boxX + .5, boxY + .5, boxWidth - 1, boxHeight - 1);
+  keyboardCtx.fillStyle = "#f5f7fb";
+  keyboardCtx.fillText(label, width / 2, boxY + boxHeight / 2 + .5);
+  keyboardCtx.restore();
+}
+
 function drawRuler() {
   const { width, height } = canvasSize(rulerCanvas, rulerCtx);
   rulerCtx.clearRect(0, 0, width, height);
@@ -372,6 +1033,7 @@ function drawKeyboard() {
     const y = yOfPitch(pitch);
     const black = isBlackKey(pitch);
     const active = state.activePitches.has(pitch) ||
+      state.sustainedPitches.has(pitch) ||
       state.flashPitches.has(pitch) ||
       state.playbackPitches.has(pitch);
     keyboardCtx.fillStyle = active
@@ -394,6 +1056,7 @@ function drawKeyboard() {
   keyboardCtx.moveTo(width - .5, 0);
   keyboardCtx.lineTo(width - .5, height);
   keyboardCtx.stroke();
+  drawLiveChord(width);
 }
 
 function drawGrid(width, height) {
@@ -750,6 +1413,7 @@ function render(timestamp) {
   drawNotes(width, height);
   drawSelectionBounds(width);
   drawPedals(width, height);
+  drawChordLabels(width, height);
   drawCursor(width, height);
   drawMarquee(width, height);
   drawRuler();
@@ -817,6 +1481,7 @@ function syncProjectControls() {
   document.getElementById("tool-select").classList.toggle("active", state.tool === "select");
   document.getElementById("tool-draw").classList.toggle("active", state.tool === "draw");
   ui.record.classList.toggle("active", state.recordingArmed);
+  ui.chords.classList.toggle("active", state.chordLabels);
   ui.metronome.classList.toggle("active", state.metronome);
   ui.play.classList.toggle("active", state.running);
   ui.play.textContent = state.running ? "停止" : "播放";
@@ -1487,6 +2152,7 @@ function applySnapshot(data) {
   state.selectedPedals.clear();
   state.selected.clear();
   state.activePitches.clear();
+  state.sustainedPitches.clear();
   state.flashPitches.clear();
   state.playbackPitches.clear();
   state.playbackNoteIds.clear();
@@ -1764,6 +2430,11 @@ function setPitchActive(pitch, active) {
   } else {
     state.activePitches.set(normalized, count - 1);
   }
+}
+
+function addSustainedPitch(pitch) {
+  const normalized = clamp(Math.round(pitch), 0, 127);
+  state.sustainedPitches.set(normalized, (state.sustainedPitches.get(normalized) || 0) + 1);
 }
 
 function flashPitch(pitch) {
@@ -2204,6 +2875,7 @@ function handleNoteInput(command, pitch, velocity, channel) {
   }
   if (state.pedalDown) {
     state.sustainedVoices.push(entry.voice);
+    addSustainedPitch(pitch);
     setStatus('音符延音中');
   } else {
     entry.voice.release();
@@ -2277,6 +2949,7 @@ function setSustainPedal(source, down) {
   if (!state.pedalDown) {
     state.sustainedVoices.forEach(voice => voice.release());
     state.sustainedVoices = [];
+    state.sustainedPitches.clear();
   }
   scheduleSave();
 }
@@ -2398,6 +3071,7 @@ function normalizeProject(data) {
   state.selectedSectionId = null;
   state.hoverSectionId = null;
   state.activePitches.clear();
+  state.sustainedPitches.clear();
   state.flashPitches.clear();
   state.playbackPitches.clear();
   state.playbackNoteIds.clear();
@@ -3786,6 +4460,10 @@ document.getElementById("tool-select").addEventListener("click", () => {
 });
 document.getElementById("tool-draw").addEventListener("click", () => {
   state.tool = "draw";
+  syncProjectControls();
+});
+ui.chords.addEventListener("click", () => {
+  state.chordLabels = !state.chordLabels;
   syncProjectControls();
 });
 ui.record.addEventListener("click", () => {
