@@ -1,0 +1,15 @@
+<svg viewBox="0 0 220 146" xmlns="http://www.w3.org/2000/svg">
+ <ellipse cx="110" cy="121" rx="102" ry="14" fill="#e4f6ee"/>
+ <path d="M40 87V116M175 78V116" stroke="#b48263" stroke-width="8"/>
+ <path d="M40 15 18 54H26L9 81H20L3 102Q46 110 71 101L54 79H68L50 53H60Z" fill="#a1e4b2"/>
+ <path d="M173 2Q180 2 195 47L184 48 205 74H193L216 101Q167 113 139 103L153 77 140 75 161 48 148 47Q169 3 173 2" fill="#4cc49c"/>
+ <path d="M173 2Q180 2 195 47L184 48 205 74H193L216 101Q202 105 176 106L187 77 173 80 181 50 172 53 178 38Z" fill="#39af90"/>
+ <path d="M149 119Q158 94 182 105Q192 91 203 112L216 120Z" fill="#96db8c"/>
+ <path d="M72 42 135 42 184 117 111 122Z" fill="#ffb549"/>
+ <path d="M72 42 135 42 142 53 79 55Z" fill="#ffcf69"/>
+ <path d="M23 122 72 42 122 122Z" fill="#fc8550"/>
+ <path d="M41 122 72 62 105 122Z" fill="#985a50"/>
+ <path d="M55 122 72 92 92 122Z" fill="#844444"/>
+ <path d="M34 121 72 44 111 122M62 29 72 44 81 29M127 30 136 44 145 30" stroke="#b4784b" stroke-width="5" fill="none" stroke-linecap="round"/>
+ <path d="M47 129 44 124M52 128 54 121M164 125 160 121M169 126 171 119M13 123 16 117" stroke="#7ac785" stroke-width="4" stroke-linecap="round"/>
+</svg>

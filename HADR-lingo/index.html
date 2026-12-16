@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="HADR 高阶代数互动课程。从词的拼接出发，用 6 节短课学习变量代换、活性映射与惰性映射、基本对象和 Segal 条件。">
+  <title>代数模式 · HADR</title>
+  <link rel="icon" href="fox.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/katex.min.js"></script>
+  <script defer src="course.js"></script>
+  <script defer src="progress.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="diagrams.js"></script>
+  <script defer src="examples.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <input type="file" accept=".json,application/json" id="load-file" hidden>
+  <noscript>请启用 JavaScript，以便使用互动课程和本地存档。</noscript>
+</body>
+</html>

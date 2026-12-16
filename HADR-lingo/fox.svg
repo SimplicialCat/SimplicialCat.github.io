@@ -1,0 +1,30 @@
+<svg viewBox="0 0 160 144" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="fur" x2=".16" y2="1">
+      <stop stop-color="#ffba3c"/><stop offset=".53" stop-color="#ff8b21"/><stop offset="1" stop-color="#f35a14"/>
+    </linearGradient>
+    <linearGradient id="bib" x2="0" y2="1">
+      <stop stop-color="#fffdf4"/><stop offset="1" stop-color="#ffeccc"/>
+    </linearGradient>
+    <g id="ear">
+      <path d="M12 78C5 58 4 6 12 3 20-1 54 20 65 41Z" fill="#f77b19"/>
+      <path d="M8 32C8 15 9 5 12 3 18 1 30 7 41 15L25 13Z" fill="#753944"/>
+      <path d="M19 62Q10 24 17 16C21 13 44 31 48 41Z" fill="#ac4b39"/>
+      <path d="M21 57 18 37 25 42 27 30 42 40Z" fill="#ffcb95"/>
+    </g>
+    <g id="eye">
+      <path d="M43 60Q47 54 54 54" fill="none" stroke="#ab4528" stroke-width="4.8" stroke-linecap="round"/>
+      <ellipse cx="50" cy="79" rx="8.2" ry="11.2" fill="#24283f"/>
+      <circle cx="47.8" cy="74.5" r="2.8" fill="white"/>
+      <ellipse cx="33" cy="93" rx="9" ry="4.6" fill="#ffad89"/>
+    </g>
+  </defs>
+  <use href="#ear"/><use href="#ear" transform="translate(160) scale(-1 1)"/>
+  <path d="M7 90C9 74 20 55 35 41Q49 29 68 28L63 20Q75 19 86 26L84 18Q98 21 102 29C133 37 146 65 153 90L160 100C152 102 146 102 144 102L150 110Q129 136 80 140Q30 136 10 110L16 102 1 100Z" fill="url(#fur)"/>
+  <path d="M8 79C24 73 49 76 66 90Q80 99 94 90C111 76 136 73 152 79L147 84 160 100 144 102 150 110Q134 136 80 141Q26 136 10 110L16 102 0 100 13 85Z" fill="url(#bib)"/>
+  <path d="M12 111Q80 152 148 111Q130 138 80 142Q30 138 12 111Z" fill="#ffc780" opacity=".54"/>
+  <use href="#eye"/><use href="#eye" transform="translate(160) scale(-1 1)"/>
+  <path d="M66 108Q74 116 80 107Q86 116 94 108" fill="none" stroke="#562d2b" stroke-width="3.7" stroke-linecap="round"/>
+  <path d="M69 98C69 93 91 93 91 98S84 107 80 107 69 102 69 98" fill="#28263a"/>
+  <path d="M74 98L80 97.5" stroke="white" stroke-width="2.2" stroke-linecap="round" opacity=".65"/>
+</svg>
