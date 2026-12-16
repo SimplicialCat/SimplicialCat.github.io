@@ -427,11 +427,11 @@ input[type='range']::-moz-range-thumb {
   background: var(--gold);
   box-shadow: inset 0 0 0 3px #0c2949;
 }
-#aaModes {
+#aaModes, #languages {
   display: flex;
   gap: clamp(6px, 2vw, 16px);
 }
-#aaModes button {
+#aaModes button, #languages button {
   --indent: 4px;
   min-height: 40px;
   padding: 0 4px;
@@ -1195,6 +1195,30 @@ input[type='range']::-moz-range-thumb {
 }
 #modal #saveMidi{position:absolute;right:0;bottom:0;min-height:38px;gap:5px;font:14px Georgia,serif;letter-spacing:.075em;color:#ffdfa5;--indent:0;--baseline:5px}
 #saveMidi svg{height:17px;width:17px}
+
+/* Keep the longer English labels clear of adjacent controls. */
+html:lang(en) #modes button { flex: auto; }
+html:lang(en) #orderNow { letter-spacing: .06em; }
+html:lang(en) .orderMenu #topic { max-width: calc(100% - 186px); }
+html:lang(en) #turnInfo { white-space: normal; text-align: center; }
+@media (max-width: 460px) {
+  html:lang(en) #match .pane { gap: 6px; padding-inline: 7px; }
+  html:lang(en) #match .pane button { padding-inline: 3px; --indent: 3px; }
+  html:lang(en) #match .matchTop { width: max-content; }
+  html:lang(en) .orderMenu #topic { max-width: calc(100% - 170px); font-size: 16px; letter-spacing: 0; }
+  html:lang(en) .sectionControl { gap: 7px; }
+  html:lang(en) #pianoRail :is(button, a) { font-size: 13px; letter-spacing: 0; }
+}
+@media (max-width: 380px) {
+  html:lang(en) #content .setting { font-size: .85rem; gap: 5px; }
+  html:lang(en) #aaModes button { font-size: .82rem; padding-inline: 2px; }
+  html:lang(en) #modal.reader .readerSource { max-width: 42%; font-size: .78rem; }
+  html:lang(en) #match .pane { font-size: 13px; }
+  html:lang(en) #pianoRail { padding-inline: 8px; column-gap: 4px; }
+}
+@media (max-width: 369px) {
+  html:lang(en) .orderMenu #topic { max-width: calc(100% - 145px); font-size: min(4.4vw, 16px); }
+}
 </style>
   </head>
   <body>
@@ -1306,6 +1330,246 @@ input[type='range']::-moz-range-thumb {
         <div>The Simplex<em>La mer qui monte</em><small></small></div>
       </div>
     </main>
+    <script>
+// Use the original Chinese copy as the key. Keep artwork and external pages intact.
+const english = {
+  'The Simplex 三维酒吧，点击或按回车进入漫游，移动鼠标环顾，WASD 行走，Esc 释放鼠标并显示顶部工具栏': 'The Simplex, a 3D bar. Click or press Enter to explore. Move the mouse to look around and use WASD to walk. Press Esc to release the pointer and show the toolbar.',
+  '移动摇杆': 'Movement joystick',
+  '关于 The Simplex': 'About The Simplex',
+  '光照与潮汐': 'Light & tides',
+  '作品目录': 'Works',
+  '酒单': 'Drinks menu',
+  '全局静音': 'Mute all sound',
+  '恢复声音': 'Unmute',
+  '全屏': 'Full screen',
+  '退出全屏': 'Exit full screen',
+  '全屏显示': 'Full screen',
+  '当前浏览器限制了全屏显示。': 'This browser restricts full screen mode.',
+  '暂时无法载入，请刷新页面。': 'Unable to load the bar. Please refresh the page. ',
+  '漫游设置': 'Settings',
+  '关闭': 'Close',
+  '时间': 'Time',
+  '清晨': 'Dawn',
+  '白昼': 'Day',
+  '黄昏': 'Dusk',
+  '星夜': 'Night',
+  '深夜': 'Late night',
+  '上午': 'Morning',
+  '正午': 'Noon',
+  '午后': 'Afternoon',
+  '当地时间': 'Local time',
+  '昼夜循环': 'Cycle',
+  '固定': 'Fixed',
+  '星空': 'Star map',
+  '涨潮中': 'Rising tide',
+  '退潮中': 'Falling tide',
+
+  '语言': 'Language',
+  '上次未能锁定鼠标。再次进入漫游会重试锁定。': 'The browser could not lock the pointer. It will try again when you resume exploring.',
+  '点击场景进入漫游，移动鼠标环顾，WASD 行走，按住 Shift 快走。对准作品后按 F 或左键互动。': 'Click the scene to explore. Move the mouse to look around, walk with WASD and hold Shift to walk faster. Aim at an object and press F or left-click to interact.',
+  '按 Esc 释放鼠标，显示顶部工具栏。': 'Press Esc to release the pointer and show the toolbar.',
+  '镜头灵敏度': 'Look sensitivity',
+  '行走速度': 'Walk speed',
+  '全局音量': 'Master volume',
+  '反转垂直视角': 'Invert vertical look',
+  '抗锯齿': 'Anti-aliasing',
+  '仅静止': 'When still',
+  '始终': 'Always',
+  '选择视角': 'Choose a view',
+  '调整地板镶嵌': 'Change floor tiling',
+  '进入漫游': 'Explore',
+  '全景': 'Overview',
+  '钢琴': 'Piano',
+  '画廊': 'Gallery',
+  '白板': 'Whiteboard',
+  '黑板': 'Blackboard',
+  '吧台': 'Bar',
+  '海岸': 'Shore',
+
+  '王进一 · 单纯猫 SimplicialCat': 'Wang Jinyi · SimplicialCat',
+  '我是清华大学求真书院的研究生.': 'I’m a graduate student at Qiuzhen College, Tsinghua University.',
+  '单纯百科 Simplopedia': 'Simplopedia',
+  '我最近致力于建设单纯百科, 我的个人数学百科全书.': 'Lately I’ve been building Simplopedia, my personal encyclopedia of mathematics.',
+  '翻开《单纯百科》': 'Open Simplopedia',
+  '数学': 'Mathematics',
+  '三股辫子 · 查看截面': 'Three-strand braid · Cross sections',
+  '流形与高阶范畴': 'Manifold Topology and Higher Categories',
+  '线图生成器': 'String diagram editor',
+  '线图 / 流形图绘制工具, 可导出 SVG 图片与 JSON 代码.': 'Draw string and manifold diagrams and export them as SVG or JSON.',
+  '音乐': 'Music',
+  '弹钢琴': 'Play the piano',
+  'MIDI 卷帘': 'MIDI piano roll',
+  '音乐作品选': 'Selected music projects',
+  '其它': 'Miscellaneous',
+  '交互式星空可视化.': 'Explore the night sky.',
+  '3D 地球标记工具, 标记了我学术访问 (参会) 过的地点.': 'A 3D globe showing my academic visits and conference trips.',
+  '返回设置': 'Back to settings',
+  '音乐是我的主要爱好. 我喜欢研究和声, 和弦进行; 能用钢琴, 吉他和贝斯进行即兴伴奏.': 'Music is my main hobby. I enjoy studying harmony and chord progressions, and I improvise accompaniments on piano, guitar and bass.',
+  '原神中一段优美的背景音乐的即兴钢琴改编.': 'My improvised piano arrangement of a beautiful piece from Genshin Impact.',
+  '单纯和声学 Simphony · 主页音乐栏': 'Simphony · Music on my homepage',
+  '一个 forest 风格的和声学网站 (建设中).': 'A forest-style website about harmony, still under construction.',
+  '同构键盘': 'Isomorphic Keyboard',
+  '探索和声与微分音.': 'Explore harmony and microtones.',
+  '和弦进行编辑器': 'Chord Progression Editor',
+  '借助钢琴界面编辑和弦进行.': 'Edit chord progressions on a piano keyboard.',
+  '和弦进行播放器': 'Chord Progression Player',
+  '创造和弦进行, 支持自定义和弦编码.': 'Create progressions using your own chord notation.',
+  '非周期镶嵌': 'Aperiodic tiling',
+  '非周期菱形镶嵌的交互式可视化工具.': 'Explore aperiodic tilings by rhombi.',
+  '海蓝': 'Ocean blue',
+  '霜白': 'Frost white',
+  '大块拼花': 'Large tiles',
+  '打开非周期镶嵌': 'Open Aperiodic Tiling',
+  '结合律标架基元': 'Framed basic for associativity',
+  '高阶范畴的流形图示': 'Manifold diagrams for higher categories',
+  '上一幅': 'Previous',
+  '下一幅': 'Next',
+
+  '地球仪': 'Globe',
+  '转动地球仪': 'Rotate the globe',
+  '地球仪，拖动或用方向键旋转': 'Globe. Drag or use the arrow keys to rotate.',
+  '学术访问地点': 'Academic visits',
+  '走到地球仪旁': 'Walk to the globe',
+  '地球': 'Open Globe',
+  '北京': 'Beijing',
+  '武汉': 'Wuhan',
+  '三亚': 'Sanya',
+  '上海': 'Shanghai',
+  '杭州': 'Hangzhou',
+  '深圳': 'Shenzhen',
+  '单纯百科': 'Simplopedia',
+  '翻开书页': 'Open the book',
+  '三股辫子': 'Three-strand braid',
+  '查看截面': 'View cross sections',
+  '坐下对弈': 'Sit down to play',
+  '进入 MIDI 卷帘': 'Open the MIDI piano roll',
+  '琴键': 'Piano keys',
+  '琴凳': 'Piano bench',
+  '打开线图生成器': 'Open the string diagram editor',
+  '阅读原文': 'Read the original',
+  '查看酒单': 'View drinks menu',
+  '进入 Simplopedia': 'Visit Simplopedia',
+  '近看模型': 'Inspect the model',
+  '了解这间酒吧': 'About the bar',
+  '吧台椅': 'Bar stool',
+  '沙发椅': 'Armchair',
+  '坐下': 'Sit down',
+  '站起': 'Stand up',
+  '欣赏插画': 'View illustration',
+  '水平截面': 'Horizontal cross section',
+  '播放': 'Play',
+  '暂停': 'Pause',
+  '截面': 'Slice',
+  '缠结假设': 'Tangle Hypothesis',
+  '缠结': 'Tangles',
+  '操作扭结与缠结.': 'Manipulate knots and tangles.',
+  '拖动或用方向键旋转': 'Drag or use the arrow keys to rotate',
+  'Fermat Calabi–Yau 投影': 'Fermat Calabi–Yau projection',
+  'Fermat Calabi–丘流形的一个切片.': 'A slice of the Fermat Calabi–Yau manifold.',
+  '单纯百科首页': 'Simplopedia home',
+  '另开《缠结假设》': 'Open article in new tab',
+  '新标签页打开首页': 'Open home in new tab',
+
+  '三角钢琴': 'Grand piano',
+  '钢琴，A0 至 C8': 'Piano, A0 to C8',
+  '电脑键位': 'Keyboard shortcuts',
+  '演奏音区': 'Piano range',
+  '延音踏板': 'Sustain pedal',
+  '延音': 'Sustain',
+  '起身': 'Stand up',
+  '部分录音暂不可用': 'Some piano samples are unavailable.',
+  '声音未能开启': 'Could not start audio.',
+  'The Simplex · 酒单': 'The Simplex · Drinks',
+  '音名拼写': 'Note spelling',
+  '降号音名': 'Use flats',
+  '升号音名': 'Use sharps',
+  '同构键盘，点按或滑过选音': 'Isomorphic keyboard. Tap or drag to select notes.',
+  '撤销': 'Undo',
+  '滑动选音': 'Drag to select notes',
+  '清空': 'Clear',
+  '试听和弦': 'Preview chord',
+  '导出当前八小节': 'Export the current eight bars',
+  '导出当前八小节 MIDI': 'Export the current eight bars as MIDI',
+  '第一小节来自所选和弦，后续和声由它生成': 'Your chord sets the first bar and shapes the rest of the progression.',
+  '停止': 'Stop',
+  '点单': 'Order',
+  '停止背景音乐': 'Stop background music',
+  '点单，用所选和弦开始背景音乐': 'Order a drink to start the music with your chord',
+
+  '棋桌': 'Game tables',
+  '规则': 'Rules',
+  '悔棋': 'Undo',
+  '新局': 'New game',
+  '看海': 'Sea view',
+  '回到棋桌': 'Back to the table',
+  '同屏双人': 'Two players',
+  '你执黑': 'You play black',
+  '你执白': 'You play white',
+  '电脑思考中': 'Computer thinking',
+  '黑方落子': 'Black to move',
+  '白方落子': 'White to move',
+  '黑方获胜': 'Black wins',
+  '白方获胜': 'White wins',
+  '平局': 'Draw',
+  '正二十面体上的五子棋.': 'Five in a row on an icosahedron.',
+  '拖动球面旋转棋盘，点朝向你的空点落子。黑白交替，沿同一条大圆连续占据五个点即胜。背面的点可以转到眼前再下。': 'Drag the sphere to rotate the board. Tap an empty point facing you to place a stone. Black and White take turns. The first to occupy five consecutive points on a great circle wins. Rotate the board to reach points on the back.',
+  '点方格或外圈的点落子。黑白交替，在同一条射影直线的六个点中占据任意五个即胜。': 'Tap a square or a point on the outer ring to place a stone. Black and White take turns. Occupy any five of the six points on a projective line to win.',
+  '从一格出发，每向右一列就向上走 k 格，越界从对边接续。经过的五格与外圈标着 k 的点共线。k 可以取 0 到 4。每一列与 ∞ 共线，外圈六点也共线。': 'Choose k from 0 to 4. Start at any square. Move one column right and k rows up, wrapping around at the edges. The five squares you visit and the point marked k on the ring form a line. Each column forms a line with ∞. The six points on the ring also form a line.',
+  '「新局」可选择同屏双人或人机对弈，起身后棋局保存在本机浏览器。': 'Choose New game to play with a friend on this device or against the computer. Your browser saves the game when you leave the table.',
+  '打开原作': 'Open the original game',
+  '选定模式后，当前棋局会被替换。': 'Choosing a mode will replace the current game.',
+  '人机对弈 · 我执黑': 'Play the computer as Black',
+  '人机对弈 · 我执白': 'Play the computer as White',
+  '拖动球面，点空位落子': 'Drag to rotate the sphere. Tap an empty point to play.',
+  '点方格或无穷远点落子': 'Tap a square or a point at infinity to play.',
+  '拖动环顾海面': 'Drag to look out over the sea',
+};
+
+function tr(source) {
+  return language === 'en' && Object.hasOwn(english, source) ? english[source] : source;
+}
+
+// Capture only translated text and attributes when the room or a dialog is built.
+// Switching languages keeps the actual controls, their focus and their state.
+function bindTranslations(selector) {
+  const bindings = [];
+  for (const el of document.querySelectorAll(selector)) {
+    for (const node of el.childNodes) {
+      if (node.nodeType !== 3) continue;
+      const source = node.data;
+      const translation = el.dataset.en ?? (Object.hasOwn(english, source) ? english[source] : null);
+      if (translation) bindings.push(() => { node.data = language === 'en' ? translation : source; });
+    }
+    for (const attr of ['aria-label', 'title', 'alt']) {
+      const source = el.getAttribute(attr);
+      if (Object.hasOwn(english, source)) bindings.push(() => el.setAttribute(attr, tr(source)));
+    }
+  }
+  const render = () => bindings.forEach(update => update());
+  render();
+  return render;
+}
+
+function setLanguage(lang, updateURL = true) {
+  language = lang;
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
+  if (!updateURL) return;
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('lang') === lang) return;
+  url.searchParams.set('lang', lang);
+  try {
+    window.history.replaceState(window.history.state, '', url);
+  } catch {
+    // Some browsers restrict history changes in a local single-file copy.
+  }
+}
+
+const requestedLanguage = new URL(window.location.href).searchParams.get('lang');
+let language;
+setLanguage(['zh', 'cn'].includes(requestedLanguage) ? 'zh' : 'en', requestedLanguage === 'cn');
+const translateRoom = bindTranslations('#world *');
+
+</script>
     <script>
 // Right-handed world: y up, z towards the entrance. Distances in metres.
 const PI = Math.PI,
@@ -3167,7 +3431,7 @@ function soundIcon() {
     if (!button) continue;
     button.innerHTML = icon(on ? 'audio' : 'silent');
     button.setAttribute('aria-pressed', on);
-    button.title = on ? '全局静音' : '恢复声音';
+    button.title = tr(on ? '全局静音' : '恢复声音');
     button.setAttribute('aria-label', button.title);
   }
 }
@@ -3777,7 +4041,8 @@ barBgm = (() => {
   let spelling=Jazz.spelling.flat;
   try { if(localStorage.getItem(preference)==='sharp')spelling=Jazz.spelling.sharp } catch {}
   function labelTrigger(){
-    $('#barOpen').setAttribute('aria-label',session?'酒单 · '+served.label+' 正在演奏':'酒单');
+    const playing = session ? (language === 'en' ? ' · Now playing ' + served.label : ' · '+served.label+' 正在演奏') : '';
+    $('#barOpen').setAttribute('aria-label',tr('酒单') + playing);
   }
   const hue = p => (184+30*Jazz.pc(p*7))%360;
   const spectrum = pcs => pcs.slice().sort((a,b)=>Jazz.pc(a*7)-Jazz.pc(b*7));
@@ -4161,7 +4426,7 @@ barBgm = (() => {
         const chord=display?.plan.bars[i], label=chord?spelling.label(chord):'';
         bar.querySelector('b').innerHTML=notation(chord);
         bar.classList.toggle('denseName',label.length>=7);
-        bar.setAttribute('aria-label','第 '+(i+1)+' 小节 '+label);
+        bar.setAttribute('aria-label',(language === 'en' ? 'Bar '+(i+1)+' ' : '第 '+(i+1)+' 小节 ')+label);
         if(chord?.mark){
           const {root,minor}=chord.target;
           bar.title=spelling.note(root)+(minor?'m':'')+' · '+chord.mark;
@@ -4193,8 +4458,8 @@ barBgm = (() => {
       for(const k of cells)k.button.setAttribute('aria-pressed',selected.includes(k));
       $('#retract').disabled=!history.length;
       cup.disabled=$('#erase').disabled=press.disabled=!pcs.length;
-      press.innerHTML=active?'<i class="square"></i>停止':'<i class="triangle"></i>点单';
-      press.setAttribute('aria-label',active?'停止背景音乐':'点单，用所选和弦开始背景音乐');
+      press.innerHTML=active?'<i class="square"></i>'+tr('停止'):'<i class="triangle"></i>'+tr('点单');
+      press.setAttribute('aria-label',tr(active?'停止背景音乐':'点单，用所选和弦开始背景音乐'));
       press.classList.toggle('waiting',busy);
       cancelAnimationFrame(frame);
       if(score!==display||active!==wasActive||!strip.childElementCount){
@@ -4293,7 +4558,7 @@ barBgm = (() => {
       cancelAnimationFrame(frame);
     }};
   }
-  return {open,close,stop,setMuted,duck,
+  return {open,close,stop,setMuted,duck,labelTrigger,
     get drink(){return served},
     get audible(){return !!session},get ordered(){return !!lastOrder}};
 })();
@@ -4371,7 +4636,7 @@ const LivePiano = (() => {
     sampler.prepare([60,64,67,...pitches]).then(buffers=>{
       if(epoch!==warming||!seat)return;
       bank=buffers;
-      get('grandStatus').textContent=sampler.degraded?'部分录音暂不可用':'';
+      get('grandStatus').textContent=sampler.degraded?tr('部分录音暂不可用'):'';
     });
   }
   function sit(){
@@ -4383,7 +4648,7 @@ const LivePiano = (() => {
     keysLayer.focus({preventScroll:true});
     get('grandStatus').textContent='';
     try{ sampler=instrument();barBgm.duck(true) }
-    catch{ get('grandStatus').textContent='声音未能开启' }
+    catch{ get('grandStatus').textContent=tr('声音未能开启') }
     labelsOn=!touch;refreshLabels();
     offset=main.clientWidth < 560 ? -.1 : -.9;
     const dest=configure();
@@ -4501,7 +4766,7 @@ const LivePiano = (() => {
       try {
         sampler=instrument();
         dampers.set(pitch,sampler.hold(pitch,velocity,bank));
-      } catch {get('grandStatus').textContent='声音未能开启'}
+      } catch {get('grandStatus').textContent=tr('声音未能开启')}
     }
     requestPaint();
   }
@@ -5154,10 +5419,8 @@ const Tables = (() => {
     const player = { two: '同屏双人', first: '你执黑', second: '你执白' }[g.mode];
     const next = Boards.aiTurn(g) ? '电脑思考中' : color(g.turn) + '方落子';
     $('#turnInfo').textContent = g.over
-      ? g.win
-        ? color(3 - g.turn) + '方获胜'
-        : '平局'
-      : player + ' · ' + next;
+      ? tr(g.win ? color(3 - g.turn) + '方获胜' : '平局')
+      : tr(player) + ' · ' + tr(next);
     $('#undoMove').disabled = g.history.length <= (g.mode === 'second' ? 1 : 0);
     computerTimer = !g.over && Boards.aiTurn(g) ? performance.now() + 510 : 0;
   }
@@ -5179,7 +5442,9 @@ const Tables = (() => {
     modal(
       '棋桌',
       '<button class="item" id="sitIcosa"><i>Icosa</i>正二十面体上的五子棋.</button>' +
-        '<button class="item" id="sitPlane"><i>F5P2</i>有限域 F<sub>5</sub> 上的射影平面上的五子棋.</button>',
+        '<button class="item" id="sitPlane"><i>F5P2</i>' +
+        (language === 'en' ? 'Five in a row on the projective plane over F<sub>5</sub>.' :
+          '有限域 F<sub>5</sub> 上的射影平面上的五子棋.') + '</button>',
     );
     $('#sitIcosa').onclick = () => sit('icosa');
     $('#sitPlane').onclick = () => sit('f5p2');
@@ -5191,7 +5456,7 @@ const Tables = (() => {
       : '<p>点方格或外圈的点落子。黑白交替，在同一条射影直线的六个点中占据任意五个即胜。</p>' +
         '<p>从一格出发，每向右一列就向上走 k 格，越界从对边接续。经过的五格与外圈标着 k 的点共线。k 可以取 0 到 4。每一列与 ∞ 共线，外圈六点也共线。</p>';
     modal(
-      names[seat.id] + ' · 规则',
+      names[seat.id] + ' · ' + tr('规则'),
       text +
         '<p>「新局」可选择同屏双人或人机对弈，起身后棋局保存在本机浏览器。</p>' +
         '<a class="item" target="_blank" rel="noopener noreferrer" href="https://simplicialcat.github.io/' +
@@ -5201,7 +5466,7 @@ const Tables = (() => {
   }
   function start() {
     modal(
-      names[seat.id] + ' · 新局',
+      names[seat.id] + ' · ' + tr('新局'),
       '<p>选定模式后，当前棋局会被替换。</p>' +
         '<button class="item" id="two">同屏双人</button><button class="item" id="first">人机对弈 · 我执黑</button><button class="item" id="second">人机对弈 · 我执白</button>',
     );
@@ -5223,8 +5488,8 @@ const Tables = (() => {
     $('#match').hidden = false;
     $('#match').className = sphere ? 'spherical' : 'planar';
     $('#gameName').textContent = names[id];
-    $('#seaBreak').textContent = '看海';
-    $('#gameSurface').setAttribute('aria-label', sphere ? '拖动球面，点空位落子' : '点方格或无穷远点落子');
+    $('#seaBreak').textContent = tr('看海');
+    $('#gameSurface').setAttribute('aria-label', tr(sphere ? '拖动球面，点空位落子' : '点方格或无穷远点落子'));
     $('#gameSurface').focus({ preventScroll: true });
     fly(view(), '', 1050);
     anim.seating = 1;
@@ -5237,9 +5502,9 @@ const Tables = (() => {
     $('#match').classList.toggle('resting', seat.rest);
     $('#gameSurface').setAttribute(
       'aria-label',
-      seat.rest ? '拖动环顾海面' : seat.id === 'icosa' ? '拖动球面，点空位落子' : '点方格或无穷远点落子',
+      tr(seat.rest ? '拖动环顾海面' : seat.id === 'icosa' ? '拖动球面，点空位落子' : '点方格或无穷远点落子'),
     );
-    $('#seaBreak').textContent = seat.rest ? '回到棋桌' : '看海';
+    $('#seaBreak').textContent = tr(seat.rest ? '回到棋桌' : '看海');
     fly(view(), '', 850);
   }
   function leave({ toBrowse = false } = {}) {
@@ -5602,7 +5867,7 @@ function inspectEarth() {
       ctx.stroke();
       ctx.font = '500 26px system-ui';
       ctx.textAlign = 'center';
-      const name = visits[i][2],
+      const name = tr(visits[i][2]),
         w = ctx.measureText(name).width / 2 + 10;
       const X = clamp(x, w, size - w),
         Y = y > 75 ? y - 30 : y + 48;
@@ -5752,14 +6017,14 @@ const local = () => {
   let d = new Date();
   return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
 };
-function clockUpdate() {
+function clockUpdate(force = false) {
   let h = hours | 0,
     m = ((hours * 60) | 0) % 60,
     str = ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2);
-  if ($('time').textContent !== str) {
+  if (force || $('time').textContent !== str) {
     $('time').textContent = $('#hours').textContent = str;
     $('#clock b').innerHTML = icon(h >= 6 && h < 18 ? 'sun' : 'moon');
-    $('#phase').textContent =
+    $('#phase').textContent = tr(
       h < 5
         ? '深夜'
         : h < 8
@@ -5772,10 +6037,10 @@ function clockUpdate() {
                 ? '午后'
                 : h < 19
                   ? '黄昏'
-                  : '星夜';
+                  : '星夜');
     $('#timeRange').value = (hours * 60) | 0;
   }
-  $('#water').textContent = cos(tideAngle) > 0 ? '涨潮中' : '退潮中';
+  $('#water').textContent = tr(cos(tideAngle) > 0 ? '涨潮中' : '退潮中');
 }
 function focal(w, h, cam = camera) {
   let s = w / h;
@@ -5894,11 +6159,11 @@ const links = {
   cy: 'https://simplicialcat.github.io/CY.html',
   tangle: 'https://simplicialcat.github.io/tangle/index.html',
   globe: 'https://simplicialcat.github.io/globe.html',
-  musicHome: 'https://simplicialcat.github.io/index.html?lang=zh#music',
+  get musicHome() { return this.home + '#music'; },
   iso: 'https://simplicialcat.github.io/isokey.html',
   progression: 'https://simplicialcat.github.io/chord_player.html',
   performance: 'https://www.bilibili.com/video/BV1dr421E7oj',
-  home: 'https://simplicialcat.github.io/index.html?lang=zh',
+  get home() { return 'https://simplicialcat.github.io/index.html?lang=' + language; },
   simple: 'https://simplopedia.org/',
   hadr: 'https://simplopedia.org/HADR.html',
   mfd: 'https://simplopedia.org/mfd-cat.html',
@@ -5951,12 +6216,17 @@ function modal(title, html, kind = '') {
     dirty = true;
   }
   for (let el of $$('header,#sight,#scene,#joystick,#match')) el.inert = true;
-  $('#topic').textContent = title;
+  $('#topic').textContent = tr(title);
   $('#content').innerHTML = html;
+  const translateContent = bindTranslations('#content *');
   $('#modal').className = 'pane ' + kind;
   $('#modal').hidden = $('#veil').hidden = false;
   $('#modal').scrollTop = 0;
   $('#modal [data-close]').focus({ preventScroll: true });
+  return () => {
+    $('#topic').textContent = tr(title);
+    translateContent();
+  };
 }
 function about() {
   modal(
@@ -6159,8 +6429,8 @@ function aim() {
   const [title, action] = chair ? [chair.stool ? '吧台椅' : '沙发椅', '坐下'] :
     id === 'stand' ? ['站起', ''] :
     id.startsWith('art') ? [pieces[+id.slice(3)][1], '欣赏插画'] : labels[id];
-  $('#target strong').textContent = title;
-  $('#target small').textContent = action;
+  $('#target strong').textContent = tr(title);
+  $('#target small').textContent = tr(action);
 }
 function clearInput() {
   releaseStick();
@@ -6294,11 +6564,13 @@ function settings() {
     '" value="' +
     options[key] +
     '"></label>';
-  modal(
+  const translateSettings = modal(
     '漫游设置',
-    (lockUnavailable && !touch
-      ? '<p class="notice">上次未能锁定鼠标。再次进入漫游会重试锁定。</p>'
-      : '') +
+    '<div class="setting" role="group" aria-label="语言">语言<span id="languages">' +
+      '<button data-lang="zh" lang="zh-Hans">中文</button><button data-lang="en" lang="en">English</button></span></div>' +
+      (lockUnavailable && !touch
+        ? '<p class="notice">上次未能锁定鼠标。再次进入漫游会重试锁定。</p>'
+        : '') +
       (touch ? '' : '<p class="guide">点击场景进入漫游，移动鼠标环顾，WASD 行走，按住 Shift 快走。对准作品后按 F 或左键互动。<br>按 Esc 释放鼠标，显示顶部工具栏。</p>') +
       range('sensitivity','镜头灵敏度',25,250,1.25) +
       range('speed','行走速度',25,200,5) +
@@ -6308,7 +6580,7 @@ function settings() {
           (options.invert ? ' checked' : '') +
           '></label>') +
       '<div class="setting" role="group" aria-label="抗锯齿">抗锯齿<span id="aaModes">' +
-      '<button data-aa="off">关闭</button><button data-aa="still">仅静止</button>' +
+      '<button data-aa="off" data-en="Off">关闭</button><button data-aa="still">仅静止</button>' +
       '<button data-aa="always">始终</button></span></div>' +
       '<button class="item" id="guide">作品目录</button>' +
       '<button class="item" id="chooseView" aria-controls="views" aria-expanded="false">选择视角</button>' +
@@ -6355,6 +6627,26 @@ function settings() {
     };
     presets.appendChild(button);
   }
+  const translateViews = bindTranslations('#views button');
+  const languages = $$('#languages button');
+  function markLanguage() {
+    for (const b of languages) b.setAttribute('aria-pressed', String(b.dataset.lang === language));
+  }
+  markLanguage();
+  for (const b of languages) {
+    b.onclick = () => {
+      if (language === b.dataset.lang) return;
+      setLanguage(b.dataset.lang);
+      translateRoom();
+      translateSettings();
+      translateViews();
+      markLanguage();
+      clockUpdate(true);
+      soundIcon();
+      barBgm.labelTrigger();
+      updateFullscreenLabel();
+    };
+  }
   $('#guide').onclick = () => help(true);
   $('#floorHelp').onclick = tilingMenu;
   $('#browse').onclick = browse;
@@ -6368,8 +6660,8 @@ function studyModel(id) {
   modal(
     name,
     '<div class="stage"><canvas id="study" width="640" height="640" tabindex="0" aria-label="' +
-      name +
-      '，可拖动或使用方向键旋转"></canvas>' +
+      tr(name) + (language === 'en' ? '. Drag or use the arrow keys to rotate.' : '，可拖动或使用方向键旋转') +
+      '"></canvas>' +
       (plait
         ? '<svg id="sliceMap" viewBox="-230 -230 460 460" role="img" aria-label="水平截面">' +
           braid.colors
@@ -6439,7 +6731,7 @@ function studyModel(id) {
     const stop = () => {
       running = false;
       cancelAnimationFrame(frame);
-      play.textContent = '播放';
+      play.textContent = tr('播放');
     };
     function scan(now) {
       if (!surface.isConnected || !running) return;
@@ -6459,7 +6751,7 @@ function studyModel(id) {
       play.dataset.started = 'yes';
       running = true;
       start = performance.now() - 9.4 * Number(level.value);
-      play.textContent = '暂停';
+      play.textContent = tr('暂停');
       frame = requestAnimationFrame(scan);
     };
     $('#readTangle').onclick = () => Reading.open('缠结假设');
@@ -6797,8 +7089,11 @@ $('#full').onclick = async () => {
     modal('全屏显示', '<p>当前浏览器限制了全屏显示。</p>');
   }
 };
+function updateFullscreenLabel() {
+  $('#full').setAttribute('aria-label', tr(document.fullscreenElement ? '退出全屏' : '全屏'));
+}
 document.addEventListener('fullscreenchange', () => {
-  $('#full').setAttribute('aria-label', document.fullscreenElement ? '退出全屏' : '全屏');
+  updateFullscreenLabel();
   if (!document.fullscreenElement) releaseLook();
 });
 $('#barOpen').onclick = barMenu;
@@ -6850,7 +7145,7 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 init().catch((e) => {
-  $('#loading small').textContent = '暂时无法载入，请刷新页面。' + e.message;
+  $('#loading small').textContent = tr('暂时无法载入，请刷新页面。') + e.message;
   console.error(e);
 });
 
