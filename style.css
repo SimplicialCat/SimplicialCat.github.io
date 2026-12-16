@@ -431,6 +431,21 @@ body.lang-zh .en { display: none; }
 .work p { text-align: left; }
 .work p:last-child { margin-bottom: 0; }
 
+.thesimplex-thumbnail {
+    float: right;
+    width: min(42%, 224px);
+    height: auto;
+    margin: 0 0 0 20px;
+}
+
+@media (max-width: 560px) {
+    .thesimplex-thumbnail {
+        float: none;
+        width: 100%;
+        margin: 0 0 16px;
+    }
+}
+
 /* ============ 正文元素 ============ */
 
 p {
