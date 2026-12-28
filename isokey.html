@@ -472,6 +472,10 @@
             Show step numbers
             <input id="microtonalNumbersToggle" type="checkbox" aria-label="Show microtonal step numbers" checked>
           </label>
+          <label class="setting">
+            Sustain
+            <input id="sustainToggle" type="checkbox" aria-label="Sustain notes">
+          </label>
         </div>
         <label class="setting chord-setting">
           Chord mode
@@ -618,6 +622,7 @@
     let chordModeEnabled = false;
     let chordDisplayOpacity = 0.58;
     let microtonalNumbersEnabled = true;
+    let sustainEnabled = false;
     const pitchColors = [...defaultPitchColors];
     let keyboardConfig = { ...baseKeyboardConfig, ...keyboardModes[currentModeId] };
 
@@ -633,6 +638,7 @@
     const microDenominator = document.querySelector("#microDenominator");
     const microtonalStatus = document.querySelector("#microtonalStatus");
     const microtonalNumbersToggle = document.querySelector("#microtonalNumbersToggle");
+    const sustainToggle = document.querySelector("#sustainToggle");
     const settingsDetails = document.querySelector(".settings-details");
     const keyboard = document.querySelector("#keyboard");
     const keySizeSlider = document.querySelector("#keySizeSlider");
@@ -718,6 +724,10 @@
       keyboardConfig = { ...baseKeyboardConfig, ...keyboardModes[currentModeId] };
       modeSelect.value = currentModeId;
       microtonalSettings.classList.toggle("is-visible", keyboardConfig.microtonal === true);
+      if (!keyboardConfig.microtonal) {
+        sustainEnabled = false;
+        sustainToggle.checked = false;
+      }
       updateMicrotonalSteps();
       syncChordModeAvailability();
       requestAnimationFrame(renderKeyboard);
@@ -820,6 +830,7 @@
       params.set("keySize", keySizeSlider.value);
       params.set("rotation", rotationSlider.value);
       params.set("numbers", microtonalNumbersEnabled ? "1" : "0");
+      params.set("sustain", sustainEnabled ? "1" : "0");
       params.set("right", microRightNumerator.value);
       params.set("upright", microUprightNumerator.value);
       params.set("denominator", microDenominator.value);
@@ -844,6 +855,10 @@
       if (params.has("numbers")) {
         microtonalNumbersEnabled = params.get("numbers") !== "0";
         microtonalNumbersToggle.checked = microtonalNumbersEnabled;
+      }
+      if (params.has("sustain")) {
+        sustainEnabled = currentModeId === "microtonal" && params.get("sustain") === "1";
+        sustainToggle.checked = sustainEnabled;
       }
       if (params.has("chordOpacity")) setChordDisplayOpacity(params.get("chordOpacity"));
       if (params.has("keySize")) setKeySize(params.get("keySize"));
@@ -910,6 +925,10 @@
 
     function voiceId(pointerId, midi) {
       return `${pointerId}:${midi}`;
+    }
+
+    function sustainVoiceId(key) {
+      return `sustain:${key.dataset.row}:${key.dataset.column}`;
     }
 
     function chordVoiceId(pointerId, pitchClass) {
@@ -1076,6 +1095,9 @@
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
         oscillator.stop(now + 0.95);
       }
+      if (voice.key) {
+        voice.key.classList.remove("is-playing");
+      }
       activeVoices.delete(id);
       updateChordDisplay();
     }
@@ -1103,6 +1125,28 @@
       updateChordDisplay();
     }
 
+    function stopSustainedVoices() {
+      for (const id of [...activeVoices.keys()]) {
+        if (id.startsWith("sustain:")) {
+          stopVoice(id);
+        }
+      }
+    }
+
+    function toggleSustainedKey(key) {
+      const id = sustainVoiceId(key);
+
+      if (activeVoices.has(id)) {
+        stopVoice(id);
+        return;
+      }
+
+      startTone(Number(key.dataset.midi), key, null, {
+        voiceId: id,
+        accumulate: true
+      });
+    }
+
     function startTone(midi, key, pointerId, options = {}) {
       audioContext ??= new AudioContext();
       if (audioContext.state === "suspended") {
@@ -1110,13 +1154,17 @@
       }
 
       const pitchClass = pitchClassOfMidi(midi);
-      const id = options.chordSpread
+      const id = options.voiceId ?? (options.chordSpread
         ? chordVoiceId(pointerId, pitchClass)
-        : voiceId(pointerId, midi);
+        : voiceId(pointerId, midi));
       if (!options.accumulate) {
         stopPointerVoices(pointerId);
       }
-      addPlayingKey(pointerId, key);
+      if (options.voiceId) {
+        key.classList.add("is-playing");
+      } else {
+        addPlayingKey(pointerId, key);
+      }
       if (activeVoices.has(id)) {
         updateChordDisplay();
         return;
@@ -1146,7 +1194,7 @@
         nodes.push({ oscillator, gain });
       });
 
-      activeVoices.set(id, { nodes });
+      activeVoices.set(id, { nodes, key: options.voiceId ? key : null });
       updateChordDisplay();
     }
 
@@ -1231,6 +1279,12 @@
           key.dataset.row = String(row);
           key.dataset.column = String(column);
 
+          const sustainedVoice = activeVoices.get(sustainVoiceId(key));
+          if (sustainedVoice) {
+            key.classList.add("is-playing");
+            sustainedVoice.key = key;
+          }
+
           keyboard.append(key);
         }
       }
@@ -1262,6 +1316,11 @@
       requestAnimationFrame(renderKeyboard);
       updateUrlState();
     });
+    sustainToggle.addEventListener("change", () => {
+      sustainEnabled = sustainToggle.checked;
+      if (!sustainEnabled) stopSustainedVoices();
+      updateUrlState();
+    });
     chordModeToggle.addEventListener("change", () => {
       chordModeEnabled = currentModeId === "harmonic" && chordModeToggle.checked;
       stopAllVoices();
@@ -1285,6 +1344,11 @@
     keyboard.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       keyboard.setPointerCapture(event.pointerId);
+      if (sustainEnabled && keyboardConfig.microtonal) {
+        const key = keyFromPoint(event.clientX, event.clientY);
+        if (key) toggleSustainedKey(key);
+        return;
+      }
       movePointerToKey(event);
     });
     keyboard.addEventListener("contextmenu", (event) => {
