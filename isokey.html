@@ -128,18 +128,36 @@
       font-size: 12px;
     }
 
-    .key.microtonal-numbered::after {
-      content: attr(data-microtonal-number);
+    .key-label {
       position: absolute;
       inset: 0;
-      display: grid;
-      place-items: center;
-      font-size: 17px;
-      font-weight: 760;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
       color: #ffffff;
+      font-weight: 760;
+      line-height: 1;
+      text-align: center;
       text-shadow: 0 2px 5px rgb(0 0 0 / 0.9), 0 0 8px rgb(0 0 0 / 0.72);
+      white-space: nowrap;
       transform: rotate(var(--keyboard-counter-rotation, 0deg));
       pointer-events: none;
+    }
+
+    .key-label-note {
+      font-size: clamp(10px, calc(var(--key-size) * 0.38), 16px);
+    }
+
+    .key-label-step {
+      font-size: clamp(10px, calc(var(--key-size) * 0.4), 17px);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .key-label-note:not(:only-child),
+    .key-label-step:not(:only-child) {
+      font-size: clamp(8px, calc(var(--key-size) * 0.26), 11px);
     }
 
     select {
@@ -473,6 +491,10 @@
             <input id="microtonalNumbersToggle" type="checkbox" aria-label="Show microtonal step numbers" checked>
           </label>
           <label class="setting">
+            Show note names
+            <input id="microtonalNoteNamesToggle" type="checkbox" aria-label="Show microtonal note names" checked>
+          </label>
+          <label class="setting">
             Sustain
             <input id="sustainToggle" type="checkbox" aria-label="Sustain notes">
           </label>
@@ -622,6 +644,7 @@
     let chordModeEnabled = false;
     let chordDisplayOpacity = 0.58;
     let microtonalNumbersEnabled = true;
+    let microtonalNoteNamesEnabled = true;
     let sustainEnabled = false;
     const pitchColors = [...defaultPitchColors];
     let keyboardConfig = { ...baseKeyboardConfig, ...keyboardModes[currentModeId] };
@@ -638,6 +661,7 @@
     const microDenominator = document.querySelector("#microDenominator");
     const microtonalStatus = document.querySelector("#microtonalStatus");
     const microtonalNumbersToggle = document.querySelector("#microtonalNumbersToggle");
+    const microtonalNoteNamesToggle = document.querySelector("#microtonalNoteNamesToggle");
     const sustainToggle = document.querySelector("#sustainToggle");
     const settingsDetails = document.querySelector(".settings-details");
     const keyboard = document.querySelector("#keyboard");
@@ -830,6 +854,7 @@
       params.set("keySize", keySizeSlider.value);
       params.set("rotation", rotationSlider.value);
       params.set("numbers", microtonalNumbersEnabled ? "1" : "0");
+      params.set("names", microtonalNoteNamesEnabled ? "1" : "0");
       params.set("sustain", sustainEnabled ? "1" : "0");
       params.set("right", microRightNumerator.value);
       params.set("upright", microUprightNumerator.value);
@@ -855,6 +880,10 @@
       if (params.has("numbers")) {
         microtonalNumbersEnabled = params.get("numbers") !== "0";
         microtonalNumbersToggle.checked = microtonalNumbersEnabled;
+      }
+      if (params.has("names")) {
+        microtonalNoteNamesEnabled = params.get("names") !== "0";
+        microtonalNoteNamesToggle.checked = microtonalNoteNamesEnabled;
       }
       if (params.has("sustain")) {
         sustainEnabled = currentModeId === "microtonal" && params.get("sustain") === "1";
@@ -959,6 +988,103 @@
       );
       const denominator = keyboardConfig.microtonalDenominator;
       return ((numerator % denominator) + denominator) % denominator;
+    }
+
+    // Note names follow Kite Giedraitis's ups and downs notation (sharp view).
+    const edoNoteLetters = ["C", "D", "E", "F", "G", "A", "B"];
+    const edoLetterFifths = [0, 2, 4, -1, 1, 3, 5];
+    const edoSpellingAccidentals = ["", "#", "b", "##", "bb", "###", "bbb"];
+    const edoNoteNameCaches = new Map();
+
+    function positiveModulo(value, divisor) {
+      return ((value % divisor) + divisor) % divisor;
+    }
+
+    function compareEdoCosts(a, b) {
+      for (let index = 0; index < a.length; index += 1) {
+        if (a[index] !== b[index]) return a[index] - b[index];
+      }
+      return 0;
+    }
+
+    function getEdoNoteProfile(denominator) {
+      const bestFifth = Math.round(denominator * Math.log2(3 / 2));
+      const fifth = 3 * denominator - 5 * bestFifth < 0 ? bestFifth - 1 : bestFifth;
+      const sharp = 7 * fifth - 4 * denominator;
+
+      return {
+        denominator,
+        sharp,
+        arrowCost: Math.abs(sharp) === 1 ? 100 : 1,
+        letterSteps: edoLetterFifths.map((letterFifths) =>
+          positiveModulo(letterFifths * fifth, denominator)
+        )
+      };
+    }
+
+    function crossesNatural(letterIndex, alt, ups, profile) {
+      const own = profile.letterSteps[letterIndex];
+      const actual = positiveModulo(own + alt * profile.sharp + ups, profile.denominator);
+      const diff = positiveModulo(actual - own, profile.denominator);
+      const offset = diff > profile.denominator / 2 ? diff - profile.denominator : diff;
+
+      if (offset === 0) return false;
+
+      if (offset > 0) {
+        const next = profile.letterSteps[(letterIndex + 1) % edoNoteLetters.length];
+        return offset >= positiveModulo(next - own, profile.denominator);
+      }
+
+      const previous = profile.letterSteps[(letterIndex + edoNoteLetters.length - 1) % edoNoteLetters.length];
+      return -offset >= positiveModulo(own - previous, profile.denominator);
+    }
+
+    function spellEdoStep(step, profile) {
+      let best = null;
+
+      edoNoteLetters.forEach((letter, letterIndex) => {
+        edoSpellingAccidentals.forEach((accidental) => {
+          const alt = accidental[0] === "b" ? -accidental.length : accidental.length;
+          const base = positiveModulo(
+            profile.letterSteps[letterIndex] + alt * profile.sharp,
+            profile.denominator
+          );
+          const diff = positiveModulo(step - base, profile.denominator);
+          const ups = diff > profile.denominator / 2 ? diff - profile.denominator : diff;
+          const cost = [
+            Math.abs(ups) * profile.arrowCost
+              + Math.max(0, accidental.length - 1)
+              + (crossesNatural(letterIndex, alt, ups, profile) ? 1.5 : 0),
+            accidental.length,
+            ups === 0 || ups > 0 ? 0 : 1,
+            ((accidental[0] === "#" && (letter === "E" || letter === "B"))
+              || (accidental[0] === "b" && (letter === "C" || letter === "F"))) ? 1 : 0,
+            accidental === "" || accidental[0] === "#" ? 0 : 1
+          ];
+
+          if (!best || compareEdoCosts(cost, best.cost) < 0) {
+            best = { letter, accidental, ups, cost };
+          }
+        });
+      });
+
+      const arrows = best.ups < 0 ? "↓".repeat(-best.ups) : "↑".repeat(best.ups);
+      return `${arrows}${best.letter}${best.accidental}`;
+    }
+
+    function noteNameForEdoStep(step, denominator) {
+      let cache = edoNoteNameCaches.get(denominator);
+
+      if (!cache) {
+        cache = { profile: getEdoNoteProfile(denominator), names: new Map() };
+        edoNoteNameCaches.set(denominator, cache);
+      }
+
+      if (!cache.names.has(step)) {
+        cache.names.set(step, spellEdoStep(step, cache.profile));
+      }
+
+      return cache.names.get(step);
     }
 
     function uniquePitchClassesFromChordVoices() {
@@ -1261,10 +1387,6 @@
           const key = document.createElement("div");
 
           key.className = "key";
-          if (keyboardConfig.microtonal && microtonalNumbersEnabled) {
-            key.classList.add("microtonal-numbered");
-            key.dataset.microtonalNumber = String(microtonalNumberAt(row, column));
-          }
           key.classList.toggle("is-muted", !isAudible);
           key.setAttribute("role", "button");
           key.tabIndex = 0;
@@ -1278,6 +1400,29 @@
           key.dataset.pitchClass = String(pitchClass);
           key.dataset.row = String(row);
           key.dataset.column = String(column);
+
+          if (keyboardConfig.microtonal) {
+            const stepNumber = microtonalNumberAt(row, column);
+            const noteName = noteNameForEdoStep(stepNumber, keyboardConfig.microtonalDenominator);
+            const label = document.createElement("span");
+            label.className = "key-label";
+            if (microtonalNoteNamesEnabled) {
+              const noteLabel = document.createElement("span");
+              noteLabel.className = "key-label-note";
+              noteLabel.textContent = noteName;
+              label.append(noteLabel);
+            }
+            if (microtonalNumbersEnabled) {
+              const stepLabel = document.createElement("span");
+              stepLabel.className = "key-label-step";
+              stepLabel.textContent = String(stepNumber);
+              label.append(stepLabel);
+            }
+            if (label.childElementCount > 0) {
+              key.append(label);
+            }
+            key.setAttribute("aria-label", `${noteName}, step ${stepNumber}`);
+          }
 
           const sustainedVoice = activeVoices.get(sustainVoiceId(key));
           if (sustainedVoice) {
@@ -1313,6 +1458,11 @@
     microDenominator.addEventListener("change", handleMicrotonalInput);
     microtonalNumbersToggle.addEventListener("change", () => {
       microtonalNumbersEnabled = microtonalNumbersToggle.checked;
+      requestAnimationFrame(renderKeyboard);
+      updateUrlState();
+    });
+    microtonalNoteNamesToggle.addEventListener("change", () => {
+      microtonalNoteNamesEnabled = microtonalNoteNamesToggle.checked;
       requestAnimationFrame(renderKeyboard);
       updateUrlState();
     });
